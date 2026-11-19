@@ -448,7 +448,7 @@ Recién instalada, la app no tiene rutinas, ni programas, ni historial. Ejercici
 
 Todo lo que pide este diseño ya existe en el backend: programas, qué programa estuvo activo en cada periodo, días planificados, ocultar con fecha, sesiones terminadas, ejercicios predefinidos, el historial de cada ejercicio, una sesión por día, días de programa con fecha de vigencia, qué día del plan cuenta cada sesión y el plazo para moverla, el estado de cada día, que Planificar y editar un programa respeten lo hecho por adelantado, que borrar una rutina que ya estuvo en el plan pida elegir, y exportar e importar todos los datos. El estado de cada día y lo que se ofrece en Hoy se calculan en el backend, para que la web solo tenga que pintarlos. La app móvil no se conecta al PC (los datos pasan en un archivo exportado), así que hace esos cálculos ella misma, con la misma lógica del backend escrita en TypeScript y probada con los mismos tests.
 
-La web y la app móvil para Android tienen ya todas las pantallas. Lo siguiente es un diseño propio de la web para el PC, que aproveche el ancho de la pantalla.
+La web y la app móvil para Android tienen ya todas las pantallas. Lo siguiente es usar la app del móvil en el gimnasio y corregir lo que salga; después, un diseño propio de la web para el PC, que aproveche el ancho de la pantalla.
 
 ## Por decidir
 

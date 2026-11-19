@@ -370,7 +370,8 @@ def resumen_de_hoy(db: Session, fecha: date) -> ResumenDeHoy:
     - *Empezar*: la rutina del día, con `cubre_fecha` = `fecha`.
     - *Recuperar*: la rutina, con `cubre_fecha` = el día que se recupera.
     - *Adelantar* (solo hoy): la rutina, con `cubre_fecha` = el día ofrecido.
-    - *Intercambiar*: *Empezar* con `intercambiar_con` (un `POST /entrenamientos` que intercambia y crea la sesión en una sola transacción).
+    - *Intercambiar*: *Empezar* con `intercambiar_con` (un `POST /entrenamientos` que
+      intercambia y crea la sesión en una sola transacción).
     - Una rutina `sin_contar`: sin `cubre_fecha`.
     - Una ofrecida o un recuperable con `se_puede_hoy` falso: nada (es un recordatorio).
     """

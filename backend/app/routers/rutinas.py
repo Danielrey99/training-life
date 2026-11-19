@@ -283,8 +283,8 @@ def actualizar_rutina(
     huecos visibles, en una sola transacción: o se guarda todo o nada.
 
     Es el único sitio donde cambia el orden: con PUT sueltos de cada hueco, intercambiar
-    dos chocaría a medias con `UNIQUE(rutina_id, orden)`. Los visibles se reparten los `orden` que ya
-    tenían (`reparto_del_orden`) y los ocultos conservan el suyo.
+    dos chocaría a medias con `UNIQUE(rutina_id, orden)`. Los visibles se reparten los
+    `orden` que ya tenían (`reparto_del_orden`) y los ocultos conservan el suyo.
     """
     rutina = _obtener_rutina_modificable(db, rutina_id)
     reparto = {}

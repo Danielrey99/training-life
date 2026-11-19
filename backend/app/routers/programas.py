@@ -37,7 +37,9 @@ def _obtener_programa_legible(db: Session, programa_id: int) -> Programa:
 def _obtener_programa_modificable(
     db: Session, programa_id: int, admitir_oculto: bool = False
 ) -> Programa:
-    """Para modificar: 404 si no existe y 409 si está oculto, salvo con `admitir_oculto`, que es para borrarlo o volver a mostrarlo."""
+    """Para modificar: 404 si no existe y 409 si está oculto, salvo con `admitir_oculto`,
+    que es para borrarlo o volver a mostrarlo.
+    """
     programa = _obtener_programa_legible(db, programa_id)
     if not admitir_oculto:
         exigir_visible(programa, "Este programa está oculto. Muéstralo antes de cambiarlo.")
