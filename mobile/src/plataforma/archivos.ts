@@ -18,7 +18,10 @@ export async function elegirArchivo(): Promise<string | null> {
     multiple: false,
   })
   if (resultado.canceled) return null
-  return new File(resultado.assets[0].uri).text()
+  const texto = await new File(resultado.assets[0].uri).text()
+  // Sin la marca BOM que añaden algunos editores de Windows al guardar: con ella, el archivo
+  // no se reconocería como una copia (la web la quita sola al leer el archivo).
+  return texto.charCodeAt(0) === 0xfeff ? texto.slice(1) : texto
 }
 
 /**
