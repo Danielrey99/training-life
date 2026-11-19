@@ -111,3 +111,27 @@ def test_ocultar_y_activar_usan_el_dia_de_la_zona_de_quien_pide(cliente, a_las_2
     assert ocultada.status_code == 204, ocultada.text
     rutina = cliente.get(f"/rutinas/{rutina_id}").json()
     assert rutina["oculto_desde"] == DIA_EN_TOKIO.isoformat()
+
+
+def test_importar_mide_lo_que_no_ha_llegado_con_el_dia_de_la_zona_de_quien_pide(
+    cliente, a_las_23_30_en_madrid
+):
+    """Un archivo sin zona con una sesión del 17: desde Madrid aún no ha llegado (422 y
+    no se toca nada), y desde Tokio, donde ya es el 17, se importa.
+    """
+    entrenar(cliente, DIA_EN_MADRID)
+    archivo = cliente.get("/datos/exportar").json()
+    del archivo["zona_horaria"]
+    archivo["entrenamientos"][0]["fecha"] = DIA_EN_TOKIO.isoformat()
+
+    desde_madrid = cliente.post("/datos/importar", json=archivo)
+    desde_tokio = cliente.post("/datos/importar", json=archivo, headers=TOKIO)
+
+    assert desde_madrid.status_code == 422, desde_madrid.text
+    assert desde_madrid.json()["detail"]["errores"] == [
+        "La sesión del jueves 17 de septiembre es de un día que todavía no ha llegado."
+        " Comprueba la fecha del teléfono o del ordenador que hizo la copia."
+    ]
+    assert desde_tokio.status_code == 200, desde_tokio.text
+    [sesion] = cliente.get("/entrenamientos").json()
+    assert sesion["fecha"] == DIA_EN_TOKIO.isoformat()

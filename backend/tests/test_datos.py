@@ -7,7 +7,7 @@ alcance a los ejercicios predefinidos, que vienen con la app y no son datos de n
 """
 
 import copy
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -612,22 +612,15 @@ def test_exportar_sin_datos_da_el_formato_con_las_listas_vacias(cliente, hoy_es)
     )
 
 
-def test_el_nombre_del_archivo_lleva_el_dia_de_madrid_y_no_el_de_utc(cliente, monkeypatch):
+def test_el_nombre_del_archivo_lleva_el_dia_de_madrid_y_no_el_de_utc(cliente, hoy_es):
     """A las 00:30 del 17 en Madrid son las 22:30 del 16 en UTC."""
-    from app import fechas
-
-    instante_madrid = datetime(2026, 9, 17, 0, 30, tzinfo=fechas.ZONA_HORARIA)
-
-    class Reloj(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return instante_madrid.astimezone(tz)
-
-    monkeypatch.setattr(fechas, "datetime", Reloj)
+    hoy_es(date(2026, 9, 17), time(0, 30))
 
     respuesta = cliente.get("/datos/exportar")
 
-    assert 'filename="training-life-2026-09-17.json"' in respuesta.headers["content-disposition"]
+    assert respuesta.headers["content-disposition"] == (
+        'attachment; filename="training-life-2026-09-17.json"'
+    )
 
 
 # --- 2. Exportar con datos ---------------------------------------------------
@@ -1722,6 +1715,29 @@ def test_dos_rutinas_a_la_vez_el_mismo_dia_lo_dice_en_plural(cliente, datos):
     ]
 
 
+def test_cada_dia_con_dos_rutinas_a_la_vez_tiene_su_propio_error(cliente, datos):
+    """Un error por día, por orden de la semana aunque en el archivo vaya antes el
+    miércoles: el lunes, con dos filas que se solapan desde siempre, y el miércoles, con
+    dos vigentes. Y nada cambia.
+    """
+    antes = exportado(cliente)
+    archivo = copy.deepcopy(antes)
+    _dos_filas_vigentes_el_mismo_dia(archivo)
+    _dos_filas_que_se_solapan_desde_siempre(archivo)
+    dias = _programa(archivo, "PPL")["dias"]
+    dias.sort(key=lambda d: -d["dia_semana"])
+
+    respuesta = importar(cliente, archivo)
+
+    assert respuesta.status_code == 422, respuesta.text
+    assert respuesta.json()["detail"]["errores"] == [
+        "El programa «PPL» tiene dos rutinas a la vez los lunes desde que se creó, y la app"
+        " nunca lo guarda así.",
+        "El programa «PPL» tiene dos rutinas a la vez los miércoles.",
+    ]
+    assert sin_marca(exportado(cliente)) == sin_marca(antes)
+
+
 def _programa_que_empezo_hoy(a):
     _periodo_abierto(a)["desde"] = HOY.isoformat()
 
@@ -2168,17 +2184,10 @@ def test_un_json_mal_formado_en_otro_endpoint_sigue_dando_el_422_de_fastapi(clie
 # miden con el mayor de los dos "hoy", y siempre con el reloj de ahora.
 
 
-def reloj_a_las_17_30_del_16_en_madrid(monkeypatch):
-    from app import fechas
-
-    ahora = datetime(2026, 9, 16, 17, 30, tzinfo=fechas.ZONA_HORARIA)
-
-    class Reloj(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return ahora.astimezone(tz)
-
-    monkeypatch.setattr(fechas, "datetime", Reloj)
+@pytest.fixture
+def a_las_17_30_del_16_en_madrid(datos, hoy_es):
+    """Después de `datos`, que deja el reloj a mediodía del 16."""
+    hoy_es(date(2026, 9, 16), time(17, 30))
 
 
 def _con_una_sesion_y_un_periodo_del(archivo, dia, zona):
@@ -2200,14 +2209,13 @@ def _errores_del_futuro(dia):
 
 
 def test_lo_de_hoy_en_la_zona_del_archivo_se_importa_aunque_aqui_sea_manana(
-    cliente, datos, monkeypatch
+    cliente, datos, a_las_17_30_del_16_en_madrid
 ):
     """Con solo el `hoy()` de aquí (el 16 en Madrid), la sesión y el periodo del 17
-    darían 422; en Tokio ya es el 17, así que valen. Comprobar dice lo
-    mismo que importar, y la copia queda tal cual (salvo la zona, que al exportar es
-    siempre la de aquí).
+    darían 422; en Tokio ya es el 17, así que valen. Comprobar dice lo mismo que
+    importar, y la copia queda tal cual (salvo la zona, que al exportar es la de quien
+    pide: sin cabecera, la de aquí).
     """
-    reloj_a_las_17_30_del_16_en_madrid(monkeypatch)
     antes = exportado(cliente)
     archivo = _con_una_sesion_y_un_periodo_del(copy.deepcopy(antes), "2026-09-17", "Asia/Tokyo")
 
@@ -2227,12 +2235,11 @@ def test_lo_de_hoy_en_la_zona_del_archivo_se_importa_aunque_aqui_sea_manana(
 
 @pytest.mark.parametrize("zona", [None, "America/New_York"])
 def test_sin_zona_o_con_una_que_no_va_por_delante_mañana_sigue_sin_valer(
-    cliente, datos, monkeypatch, zona
+    cliente, datos, a_las_17_30_del_16_en_madrid, zona
 ):
     """En Nueva York son las 11:30 del 16: no adelanta nada a Madrid (con la de
     Madrid sería lo mismo: el mayor de los dos "hoy" sigue siendo el 16).
     """
-    reloj_a_las_17_30_del_16_en_madrid(monkeypatch)
     antes = exportado(cliente)
     archivo = _con_una_sesion_y_un_periodo_del(copy.deepcopy(antes), "2026-09-17", zona)
 
@@ -2243,8 +2250,9 @@ def test_sin_zona_o_con_una_que_no_va_por_delante_mañana_sigue_sin_valer(
     assert sin_marca(exportado(cliente)) == sin_marca(antes)
 
 
-def test_con_la_zona_de_tokio_pasado_mañana_sigue_sin_valer(cliente, datos, monkeypatch):
-    reloj_a_las_17_30_del_16_en_madrid(monkeypatch)
+def test_con_la_zona_de_tokio_pasado_mañana_sigue_sin_valer(
+    cliente, datos, a_las_17_30_del_16_en_madrid
+):
     antes = exportado(cliente)
     archivo = _con_una_sesion_y_un_periodo_del(copy.deepcopy(antes), "2026-09-18", "Asia/Tokyo")
 
@@ -2301,9 +2309,10 @@ def test_algo_oculto_desde_un_dia_que_no_ha_llegado_no_se_importa(cliente, datos
     assert sin_marca(exportado(cliente)) == sin_marca(antes)
 
 
-def test_lo_oculto_en_el_hoy_de_la_zona_del_archivo_se_importa(cliente, datos, monkeypatch):
+def test_lo_oculto_en_el_hoy_de_la_zona_del_archivo_se_importa(
+    cliente, datos, a_las_17_30_del_16_en_madrid
+):
     """Con el mismo «hoy» que los periodos: en Tokio ya es el 17, aquí aún el 16."""
-    reloj_a_las_17_30_del_16_en_madrid(monkeypatch)
     archivo = copy.deepcopy(exportado(cliente))
     archivo["zona_horaria"] = "Asia/Tokyo"
     _ocultar_rutina(archivo, "2026-09-17")
@@ -2322,9 +2331,8 @@ def test_lo_oculto_en_el_hoy_de_la_zona_del_archivo_se_importa(cliente, datos, m
 
 
 def test_una_rutina_mostrada_en_el_hoy_de_la_zona_del_archivo_se_importa(
-    cliente, datos, monkeypatch
+    cliente, datos, a_las_17_30_del_16_en_madrid
 ):
-    reloj_a_las_17_30_del_16_en_madrid(monkeypatch)
     archivo = copy.deepcopy(exportado(cliente))
     archivo["zona_horaria"] = "Asia/Tokyo"
     _rutina_mostrada_despues_de_hoy(archivo)
@@ -2365,11 +2373,12 @@ def test_un_archivo_de_la_version_2_se_sigue_cargando_sin_tramos_ocultos(cliente
     assert (lunes["estado"], lunes["descanso"]) == ("sin_hacer", False)
 
 
-def test_un_exportado_en_del_futuro_no_relaja_las_fechas(cliente, datos, monkeypatch):
+def test_un_exportado_en_del_futuro_no_relaja_las_fechas(
+    cliente, datos, a_las_17_30_del_16_en_madrid
+):
     """`exportado_en` lo escribió el mismo reloj que puede estar mal: no cuenta como
     "hoy" de quien exportó, en ninguna zona.
     """
-    reloj_a_las_17_30_del_16_en_madrid(monkeypatch)
     antes = exportado(cliente)
     archivo = _con_una_sesion_y_un_periodo_del(copy.deepcopy(antes), "2026-09-17", None)
     archivo["exportado_en"] = "2026-09-30T12:00:00+00:00"
@@ -2381,11 +2390,12 @@ def test_un_exportado_en_del_futuro_no_relaja_las_fechas(cliente, datos, monkeyp
     assert sin_marca(exportado(cliente)) == sin_marca(antes)
 
 
-def test_con_una_zona_desconocida_el_resto_se_mide_con_el_hoy_de_aqui(cliente, datos, monkeypatch):
+def test_con_una_zona_desconocida_el_resto_se_mide_con_el_hoy_de_aqui(
+    cliente, datos, a_las_17_30_del_16_en_madrid
+):
     """La zona que no se conoce es un error más de la lista, y las fechas se siguen
     comprobando con el "hoy" de Madrid: el 17 no vale.
     """
-    reloj_a_las_17_30_del_16_en_madrid(monkeypatch)
     antes = exportado(cliente)
     archivo = _con_una_sesion_y_un_periodo_del(copy.deepcopy(antes), "2026-09-17", "Marte/Olympus")
 

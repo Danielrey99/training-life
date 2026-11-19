@@ -25,7 +25,9 @@ function almacen(inicial: Record<string, string> = {}) {
   }
 }
 
-type ReactNativeFalso = { Appearance: { getColorScheme: () => string } }
+type ReactNativeFalso = {
+  Appearance: { getColorScheme: () => string; cambiosDelSistema: (() => void)[] }
+}
 
 /** El módulo recién cargado sobre ese `localStorage` (o sin él), con su `react-native` falso. */
 function cargar(storage: unknown): typeof ModuloDeAjustes & { reactNative: ReactNativeFalso } {
@@ -145,4 +147,18 @@ test('el_tema_del_sistema_sigue_al_del_dispositivo', () => {
   } finally {
     reactNative.Appearance.getColorScheme = original
   }
+})
+
+test('un_cambio_del_tema_del_sistema_da_unos_ajustes_nuevos_con_lo_mismo', () => {
+  // Con «Como el sistema», los colores dependen del tema del teléfono: al cambiar, los ajustes
+  // tienen que ser otro objeto (si no, `useAjustes` no vuelve a pintar), pero con lo mismo.
+  const { ajustes, cambiarAjustes, reactNative } = cargar(almacen())
+  cambiarAjustes({ unidad: 'lb' })
+  const antes = ajustes()
+
+  expect(reactNative.Appearance.cambiosDelSistema).toHaveLength(1)
+  reactNative.Appearance.cambiosDelSistema[0]()
+
+  expect(ajustes()).not.toBe(antes)
+  expect(ajustes()).toEqual(antes)
 })

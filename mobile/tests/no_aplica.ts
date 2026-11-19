@@ -59,6 +59,8 @@ export const noAplica: Record<string, string> = {
   // test_sesiones.py
   el_listado_no_hace_mas_consultas_con_sesiones_de_mas_rutinas:
     'Cuenta las consultas SQL (consultas_de) para cazar el N+1 de SQLAlchemy. En el móvil no hay ORM que cargue relaciones a escondidas y SQLite corre en el mismo proceso.',
+  el_listado_no_hace_mas_consultas_con_mas_sesiones_series_y_ejercicios:
+    'Cuenta las consultas SQL (consultas_de) para cazar el N+1 de SQLAlchemy. En el móvil no hay ORM que cargue relaciones a escondidas y SQLite corre en el mismo proceso.',
   // test_zona_de_la_peticion.py
   hoy_es_el_dia_de_la_zona_que_manda_quien_pide: ZONA_DE_LA_PETICION,
   una_sesion_del_dia_siguiente_de_madrid_se_apunta_si_en_esa_zona_ya_ha_llegado:
@@ -67,4 +69,5 @@ export const noAplica: Record<string, string> = {
   una_cabecera_de_zona_que_no_vale_es_como_no_mandarla: ZONA_DE_LA_PETICION,
   exportar_escribe_la_zona_de_quien_pide_y_nombra_el_archivo_con_su_dia: ZONA_DE_LA_PETICION,
   ocultar_y_activar_usan_el_dia_de_la_zona_de_quien_pide: ZONA_DE_LA_PETICION,
+  importar_mide_lo_que_no_ha_llegado_con_el_dia_de_la_zona_de_quien_pide: ZONA_DE_LA_PETICION,
 }

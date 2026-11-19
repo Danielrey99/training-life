@@ -37,3 +37,12 @@ test.each([
   // Del 1 al 7, como `dia_semana` en la API: el 1 es el lunes y el 7 el domingo.
   expect(nombreDelDia(diaSemana)).toBe(nombre)
 })
+
+test.each(['2026-02-29', '2026-13-01', '0000-01-01', '14/09/2026', ''])(
+  'lo_que_no_es_una_fecha_lanza_un_fallo_de_programacion (%s)',
+  (fecha) => {
+    // Propio del móvil: el backend recibe `date` y no puede pasarle algo que no lo sea. Aquí
+    // llega texto, y un mensaje con «undefined de undefined» sería peor que un fallo a la vista.
+    expect(() => fechaEnTexto(fecha, '2026-10-27')).toThrow(`No es una fecha: ${fecha}`)
+  },
+)

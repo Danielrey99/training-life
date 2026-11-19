@@ -3,7 +3,6 @@
  * predefinidos y limpiar las copias viejas, y qué estado devuelve cuando algo falla. Nunca
  * lanza: con un fallo, la app enseña la pantalla de arranque fallido.
  */
-import { readFileSync } from 'node:fs'
 
 import type { Bd } from '../../src/logica/bd/bd'
 import { detalleDe, prepararBase, type PrepararBase } from '../../src/logica/bd/abrir'
@@ -16,17 +15,11 @@ import {
 } from '../../src/logica/bd/migraciones'
 import { AHORA, predefinidos } from '../apoyo/baseNueva'
 import { abrirBdNode } from '../apoyo/bdNode'
-import { BASE_V1, baseVaciaEnLaVersion, cargarVolcado, volcar } from '../apoyo/volcado'
+import { baseV1ConDatos, volcar } from '../apoyo/volcado'
 
 const V2: Migracion = {
   version: VERSION_ACTUAL + 1,
   sql: 'CREATE TABLE nueva_en_la_v2 (x INTEGER) STRICT;',
-}
-
-function baseV1ConDatos(): Bd {
-  const bd = baseVaciaEnLaVersion(1)
-  cargarVolcado(bd, readFileSync(BASE_V1, 'utf8'))
-  return bd
 }
 
 /** Las opciones de `prepararBase`, con espías para copiar y limpiar. */

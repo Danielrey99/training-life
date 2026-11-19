@@ -161,8 +161,9 @@ def test_un_orden_en_el_post_se_ignora_y_el_hueco_va_al_final(
 def test_sin_orden_con_el_100_ocupado_por_un_oculto_da_409_y_no_crea_nada(
     cliente, sesion_bd, ejercicios
 ):
-    """Si diera 101, ese hueco ya no se podría editar: el PUT exige `orden <= 100`. Con
-    un hueco visible, en `test_una_rutina_creada_con_100_huecos_no_admite_otro_sin_orden`.
+    """Si diera 101, la copia de esos datos ya no se podría importar: el archivo admite
+    `orden` hasta 100. Con un hueco visible, en
+    `test_una_rutina_creada_con_100_huecos_no_admite_otro_sin_orden`.
     """
     rutina = crear_rutina(cliente)
     ultimo = hueco_creado(cliente, rutina, ejercicios["Press"])["id"]

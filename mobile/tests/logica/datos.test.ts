@@ -1657,6 +1657,100 @@ test.each(CASOS_MALOS)(
   },
 )
 
+// Propio del móvil: el archivo no usa las mismas funciones que el formulario de un hueco (como
+// dice el comentario de la tabla de arriba para el backend), sino una copia en
+// `validacion/datos.ts`. Cada comprobación del objetivo y de las alternativas, con su frase.
+const HUECO_ROTO: [string, Estropear, string][] = [
+  [
+    'tiempo_al_reves',
+    (a) => {
+      Object.assign(_rutina(a, 'Push').slots[0], {
+        reps_min: null,
+        reps_max: null,
+        duracion_min_s: 60,
+        duracion_max_s: 30,
+      })
+    },
+    'El tiempo máximo no puede ser menor que el mínimo.',
+  ],
+  ['reps_al_reves', _reps_al_reves, 'El máximo de repeticiones no puede ser menor que el mínimo.'],
+  [
+    'repeticiones_y_tiempo_a_la_vez',
+    (a) => {
+      Object.assign(_rutina(a, 'Push').slots[0], { duracion_min_s: 30, duracion_max_s: 60 })
+    },
+    'El objetivo lleva repeticiones o tiempo, uno de los dos, con su mínimo y su máximo.',
+  ],
+  [
+    'alternativa_igual_al_principal',
+    (a) => {
+      const hueco = _rutina(a, 'Push').slots[0]
+      hueco.alternativas[0].ejercicio_id = hueco.ejercicio_principal_id
+    },
+    'Una alternativa no puede ser el mismo ejercicio que el principal.',
+  ],
+  ['alternativa_repetida', _comodin_repetido, 'Hay alternativas repetidas.'],
+]
+
+test.each(HUECO_ROTO)(
+  'el_archivo_comprueba_el_objetivo_y_las_alternativas_de_cada_hueco (%s)',
+  (_id, estropear, frase) => {
+    const { cliente } = datos()
+    const antes = exportado(cliente)
+    const archivo = clonar(antes)
+    estropear(archivo)
+
+    const respuesta = importar(cliente, archivo)
+
+    expect(respuesta.status_code).toBe(422)
+    expect(respuesta.json().detail).toEqual({
+      mensaje: DANADO,
+      errores: [`rutinas.0.slots.0: Value error, ${frase}`],
+    })
+    expect(sin_marca(exportado(cliente))).toEqual(sin_marca(antes))
+  },
+)
+
+test('cada_dia_con_dos_rutinas_a_la_vez_tiene_su_propio_error', () => {
+  // Un error por día, por orden de la semana aunque en el archivo vaya antes el miércoles: el
+  // lunes, con dos filas que se solapan desde siempre, y el miércoles, con dos vigentes. Y nada
+  // cambia.
+  const { cliente } = datos()
+  const antes = exportado(cliente)
+  const archivo = clonar(antes)
+  _dos_filas_vigentes_el_mismo_dia(archivo)
+  _dos_filas_que_se_solapan_desde_siempre(archivo)
+  _programa(archivo, 'PPL').dias.sort((x: any, y: any) => y.dia_semana - x.dia_semana)
+
+  const respuesta = importar(cliente, archivo)
+
+  expect(respuesta.status_code).toBe(422)
+  expect(respuesta.json().detail.errores).toEqual([
+    'El programa «PPL» tiene dos rutinas a la vez los lunes desde que se creó, y la app' +
+      ' nunca lo guarda así.',
+    'El programa «PPL» tiene dos rutinas a la vez los miércoles.',
+  ])
+  expect(sin_marca(exportado(cliente))).toEqual(sin_marca(antes))
+})
+
+test('un_programa_que_se_dejo_de_usar_el_mismo_dia_en_que_se_oculto_se_carga', () => {
+  // Propio del móvil: el borde de «se dejó de usar después de ocultarse». Ocultar el programa
+  // activo lo deja de usar ese mismo día, así que la app sí guarda `hasta` = `oculto_desde`.
+  const { cliente } = datos()
+  const archivo = exportado(cliente)
+  const viejo = _programa(archivo, 'Viejo')
+  expect(viejo.periodos).toEqual([{ desde: '2026-08-15', hasta: '2026-08-31' }])
+  viejo.oculto_desde = '2026-08-31'
+
+  const respuesta = importar(cliente, archivo)
+
+  expect(respuesta.status_code).toBe(200)
+  expect(_programa(exportado(cliente), 'Viejo')).toMatchObject({
+    oculto_desde: '2026-08-31',
+    periodos: [{ desde: '2026-08-15', hasta: '2026-08-31' }],
+  })
+})
+
 const PREDEFINIDO_DOS_VECES: [string, boolean][] = [
   ['dos-alternativas', false],
   ['dos-alternativas', true],

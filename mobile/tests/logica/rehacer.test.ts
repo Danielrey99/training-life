@@ -13,6 +13,7 @@ import {
 } from '../../src/logica/bd/migraciones'
 import { rehacerTabla, type TablaRehecha } from '../../src/logica/bd/rehacer'
 import { abrirBdNode } from '../apoyo/bdNode'
+import { lanzado } from '../apoyo/lanzado'
 
 const CUERPO = 'id INTEGER PRIMARY KEY AUTOINCREMENT, x INTEGER NOT NULL'
 
@@ -42,15 +43,6 @@ function rehacer(bd: Bd, sql: string, marcas: Partial<Migracion> = {}): number[]
 
 function secuencia(bd: Bd, tabla: string): number | undefined {
   return bd.una<{ seq: number }>('SELECT seq FROM sqlite_sequence WHERE name = ?', tabla)?.seq
-}
-
-function lanzado(fn: () => unknown): unknown {
-  try {
-    fn()
-  } catch (e) {
-    return e
-  }
-  throw new Error('No ha lanzado nada.')
 }
 
 test('crea_la_nueva_copia_borra_la_vieja_y_renombra_la_nueva', () => {

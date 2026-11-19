@@ -57,7 +57,10 @@ def test_sin_cubre_fecha_la_sesion_no_cuenta_para_ningun_dia(cliente, ppl):
 
 
 def test_lo_del_lunes_se_recupera_hasta_el_domingo(cliente, ppl):
-    assert sesion(cliente, DOMINGO_13, ppl["Push"], cubre_fecha=LUNES_7).status_code == 201
+    respuesta = sesion(cliente, DOMINGO_13, ppl["Push"], cubre_fecha=LUNES_7)
+
+    assert respuesta.status_code == 201, respuesta.text
+    assert respuesta.json()["cubre_fecha"] == LUNES_7.isoformat()
 
 
 def test_el_lunes_siguiente_ya_no_se_recupera_lo_del_lunes_anterior(cliente, ppl):
@@ -75,7 +78,10 @@ def test_se_adelanta_desde_el_lunes_de_la_misma_semana(cliente, ppl):
     cuenta un día posterior se produce por otros caminos (un adelanto de hoy es
     mañana una sesión pasada; un PUT que la mueve atrás; el importador).
     """
-    assert sesion(cliente, LUNES_14, ppl["Leg"], cubre_fecha=VIERNES_18).status_code == 201
+    respuesta = sesion(cliente, LUNES_14, ppl["Leg"], cubre_fecha=VIERNES_18)
+
+    assert respuesta.status_code == 201, respuesta.text
+    assert respuesta.json()["cubre_fecha"] == VIERNES_18.isoformat()
 
 
 def test_no_se_adelanta_lo_de_la_semana_siguiente(cliente, ppl):
@@ -104,7 +110,10 @@ def test_un_dia_cambiado_a_mano_se_adelanta_con_su_rutina_nueva(cliente, ppl):
     )
     assert respuesta.status_code == 200, respuesta.text
 
-    assert sesion(cliente, HOY, ppl["Push"], cubre_fecha=JUEVES_17).status_code == 201
+    adelantada = sesion(cliente, HOY, ppl["Push"], cubre_fecha=JUEVES_17)
+
+    assert adelantada.status_code == 201, adelantada.text
+    assert adelantada.json()["cubre_fecha"] == JUEVES_17.isoformat()
 
 
 # --- Días que no se pueden contar ----------------------------------------

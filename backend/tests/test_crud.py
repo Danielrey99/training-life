@@ -242,7 +242,6 @@ def test_editar_un_hueco_cambia_su_ejercicio_y_su_objetivo(cliente, grupo_muscul
     rutina_id = crear_rutina(cliente)
     slot_id = cliente.post(f"/rutinas/{rutina_id}/slots", json=_hueco(banca)).json()["id"]
 
-    # Mismo orden que ya tenía: no choca consigo mismo.
     respuesta = cliente.put(
         f"/rutinas/{rutina_id}/slots/{slot_id}", json=_hueco(maquina, series=3, reps=(8, 12))
     )

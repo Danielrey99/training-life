@@ -574,11 +574,15 @@ def test_ocultar_un_programa_que_no_esta_activo_no_desactiva_el_activo(cliente, 
     assert periodos(sesion_bd, activo["id"]) == [(hoy() - timedelta(days=5), None)]
 
 
-def test_un_programa_que_nunca_estuvo_activo_se_borra_directo(cliente):
-    programa = crear_programa(cliente, dias=[(1, crear_rutina(cliente))])
+def test_un_programa_que_nunca_estuvo_activo_se_borra_directo(cliente, sesion_bd):
+    """Sin `modo`, y con sus días."""
+    rutina = crear_rutina(cliente)
+    programa = crear_programa(cliente, dias=[(1, rutina)])
 
     assert cliente.delete(f"/programas/{programa['id']}").status_code == 204
     assert cliente.get(f"/programas/{programa['id']}").status_code == 404
+    assert sesion_bd.scalar(select(func.count()).select_from(ProgramaDia)) == 0
+    assert cliente.get(f"/rutinas/{rutina}").status_code == 200
 
 
 def test_borrar_en_definitivo_un_programa_se_lleva_sus_dias_y_periodos(cliente, sesion_bd):

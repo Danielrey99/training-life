@@ -9,14 +9,14 @@ y papeles (principal o comodín) y que ocultar algo no esconde lo que se hizo.
 import pytest
 
 from tests.ayudas import crear_ejercicio, crear_hueco, crear_rutina, poner_alternativas, serie_en
-from tests.ayudas import entrenar as entrenar_en
+from tests.ayudas import entrenar
 
 # --- Ayudantes para montar escenarios ------------------------------------
 
 
 def crear_entrenamiento(cliente, fecha, rutina_id=None) -> int:
     """De la rutina que se diga o, si no, de una rutina de prueba."""
-    respuesta = entrenar_en(cliente, fecha, rutina_id)
+    respuesta = entrenar(cliente, fecha, rutina_id)
     assert respuesta.status_code == 201
     return respuesta.json()["id"]
 
@@ -33,7 +33,7 @@ def registrar_serie(
     return respuesta.json()["id"]
 
 
-def entrenar(cliente, fecha, ejercicio_id, rutina_id=None, slot_id=None, series=1) -> int:
+def dia_entrenado(cliente, fecha, ejercicio_id, rutina_id=None, slot_id=None, series=1) -> int:
     """Un día completo: la sesión y sus series, todas del mismo ejercicio/hueco."""
     entrenamiento_id = crear_entrenamiento(cliente, fecha, rutina_id)
     for numero in range(1, series + 1):
@@ -162,7 +162,7 @@ def hueco_con_comodin(cliente, grupo_muscular_id, escenario):
         ("2026-09-08", comodin_id),
         ("2026-09-15", escenario["ejercicio_id"]),
     ]:
-        entrenar(cliente, fecha, ejercicio_id, escenario["rutina_id"], escenario["slot_id"])
+        dia_entrenado(cliente, fecha, ejercicio_id, escenario["rutina_id"], escenario["slot_id"])
     return {**escenario, "comodin_id": comodin_id}
 
 
@@ -182,7 +182,7 @@ def test_la_ultima_vez_de_un_ejercicio_cruza_rutinas_y_papeles(
     remo = crear_ejercicio(cliente, grupo_muscular_id, "Remo")
     hueco_de_pull = crear_hueco(cliente, pull, remo)
     poner_alternativas(cliente, pull, hueco_de_pull, [press])
-    en_pull = entrenar(cliente, "2026-09-10", press, pull, hueco_de_pull)
+    en_pull = dia_entrenado(cliente, "2026-09-10", press, pull, hueco_de_pull)
     hoy_en_push = historial_de_ejercicio(cliente, press, hasta="2026-09-15", limite=1)[0]
 
     ultima_vez = historial_de_ejercicio(cliente, press, hasta="2026-09-15", limite=2)
@@ -208,7 +208,7 @@ def test_el_limite_devuelve_sesiones_completas_no_series_sueltas(cliente, escena
     día es una entrada, con sus series y su rutina, del más reciente al más antiguo.
     """
     for fecha, series in (("2026-09-01", 3), ("2026-09-03", 2), ("2026-09-05", 3)):
-        entrenar(
+        dia_entrenado(
             cliente,
             fecha,
             escenario["ejercicio_id"],
@@ -230,7 +230,7 @@ def test_el_limite_recorta_despues_de_filtrar_por_fecha_no_antes(cliente, escena
     historial no tiene `desde`: las pantallas solo piden hasta un día.)
     """
     for fecha in ("2026-09-01", "2026-09-03", "2026-09-05"):
-        entrenar(
+        dia_entrenado(
             cliente,
             fecha,
             escenario["ejercicio_id"],
@@ -261,7 +261,7 @@ def test_ocultar_el_ejercicio_su_hueco_y_su_rutina_no_esconde_su_historial(clien
     justo cuando más interesa mirar atrás lo que se levantó. El día sigue saliendo,
     con sus series y el nombre de su rutina.
     """
-    entrenar(
+    dia_entrenado(
         cliente,
         "2026-09-05",
         escenario["ejercicio_id"],

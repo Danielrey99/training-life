@@ -1,13 +1,17 @@
 /**
- * Lo que dice el diálogo de borrar una rutina o un ejercicio de una rutina, con las cifras del
- * aviso de borrado (`src/reglasDePantalla/loQueSePierde.ts`, copia de `loQueSePierde` de
- * `Rutina.tsx` y `Ejercicio.tsx` de la web): qué se borra con ella, singular o plural, qué
- * pasa con los días y cuándo se ofrece ocultar como salida.
+ * Lo que dice el diálogo de borrar una rutina, un ejercicio de una rutina o un ejercicio de la
+ * biblioteca, con las cifras de su aviso de borrado (`src/reglasDePantalla/loQueSePierde.ts`,
+ * copia de `loQueSePierde` de `Rutina.tsx`, `Ejercicio.tsx` y `Ficha.tsx` de la web): qué se
+ * borra con él, singular o plural, qué pasa con los días y cuándo se ofrece ocultar como salida.
+ *
+ * La fecha de la primera serie depende de «hoy» (lleva el año si no es este): se fija el reloj
+ * en el martes 10 de noviembre de 2026, en hora de Madrid, como en `fechas.test.ts`.
  */
 import type {
   AvisoDeBorrarEjercicio,
   AvisoDeBorrarHueco,
   AvisoDeBorrarRutina,
+  Rutina,
   UsoEnRutina,
 } from '../../src/logica/tipos'
 import {
@@ -17,9 +21,24 @@ import {
   loQueSePierdeDelHueco,
   loQueSePierdeDeLaRutina,
 } from '../../src/reglasDePantalla/loQueSePierde'
-import { hoy } from '../../src/utiles/fechas'
+import { avisoDeRutinaVacia } from '../../src/utiles/textos'
 
 jest.mock('react-native', () => jest.requireActual('../apoyo/reactNative').falso)
+
+const zonaOriginal = process.env.TZ
+
+beforeAll(() => {
+  process.env.TZ = 'Europe/Madrid'
+})
+afterAll(() => {
+  if (zonaOriginal === undefined) delete process.env.TZ
+  else process.env.TZ = zonaOriginal
+})
+beforeEach(() => {
+  jest.useFakeTimers()
+  jest.setSystemTime(new Date(2026, 10, 10, 12, 0))
+})
+afterEach(() => jest.useRealTimers())
 
 function avisoDeRutina(cambios: Partial<AvisoDeBorrarRutina> = {}): AvisoDeBorrarRutina {
   return {
@@ -131,12 +150,6 @@ describe('loQueSePierdeDeLaRutina', () => {
 })
 
 describe('loQueSePierdeDelHueco', () => {
-  // "lunes 6 de julio": el día de la semana depende del año, así que se calcula aparte.
-  const seisDeJulio = (anio: number | string): string => {
-    const dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
-    return `${dias[new Date(Number(anio), 6, 6).getDay()]} 6 de julio`
-  }
-
   test('sin_series_no_cuenta_nada_la_pregunta_basta', () => {
     expect(loQueSePierdeDelHueco(avisoDeHueco(), false)).toBeUndefined()
   })
@@ -148,20 +161,19 @@ describe('loQueSePierdeDelHueco', () => {
   })
 
   test('con_la_fecha_de_la_primera_serie_dice_desde_cuando', () => {
-    const desde = `${hoy().slice(0, 4)}-07-06`
+    const desde = '2026-07-06'
     expect(loQueSePierdeDelHueco(avisoDeHueco({ series: 47, desde }), true)).toBe(
-      `Se borrarán también sus 47 series, apuntadas desde el ${seisDeJulio(hoy().slice(0, 4))}.`,
+      'Se borrarán también sus 47 series, apuntadas desde el lunes 6 de julio.',
     )
     expect(loQueSePierdeDelHueco(avisoDeHueco({ series: 1, desde }), true)).toBe(
-      `Se borrará también su serie, apuntada desde el ${seisDeJulio(hoy().slice(0, 4))}.`,
+      'Se borrará también su serie, apuntada desde el lunes 6 de julio.',
     )
   })
 
   test('una_fecha_de_otro_año_lleva_el_año', () => {
-    const anioPasado = Number(hoy().slice(0, 4)) - 1
-    const aviso = avisoDeHueco({ series: 2, desde: `${anioPasado}-07-06` })
+    const aviso = avisoDeHueco({ series: 2, desde: '2025-07-06' })
     expect(loQueSePierdeDelHueco(aviso, true)).toBe(
-      `Se borrarán también sus 2 series, apuntadas desde el ${seisDeJulio(anioPasado)} de ${anioPasado}.`,
+      'Se borrarán también sus 2 series, apuntadas desde el domingo 6 de julio de 2025.',
     )
   })
 
@@ -173,10 +185,9 @@ describe('loQueSePierdeDelHueco', () => {
   })
 
   test('cuenta_las_sesiones_que_se_vacian_detras_de_la_fecha', () => {
-    const desde = `${hoy().slice(0, 4)}-07-06`
-    const aviso = avisoDeHueco({ series: 9, desde, sesiones_que_se_vacian: 3 })
+    const aviso = avisoDeHueco({ series: 9, desde: '2026-07-06', sesiones_que_se_vacian: 3 })
     expect(loQueSePierdeDelHueco(aviso, true)).toBe(
-      `Se borrarán también sus 9 series, apuntadas desde el ${seisDeJulio(hoy().slice(0, 4))}, ` +
+      'Se borrarán también sus 9 series, apuntadas desde el lunes 6 de julio, ' +
         'y 3 sesiones que solo tenían series de este ejercicio.',
     )
   })
@@ -247,7 +258,7 @@ describe('loQueSePierdeDelEjercicio', () => {
     )
   })
 
-  test('dos_huecos_de_la_misma_rutina_cuentan_como_una_sola_rutina', () => {
+  test('dos_huecos_de_la_misma_rutina_cuentan_como_una_sola_rutina_y_sin_ser_principal_no_nombra_las_alternativas', () => {
     const aviso = avisoDeEjercicio({ huecos: [uso(1, 10, 'comodin'), uso(1, 11, 'comodin')] })
     expect(loQueSePierdeDelEjercicio(aviso, true)).toBe('Se quitará de la rutina donde se usa.')
   })
@@ -262,11 +273,6 @@ describe('loQueSePierdeDelEjercicio', () => {
     expect(loQueSePierdeDelEjercicio(aviso, true)).toBe(
       'Se quitará de las rutinas donde se usa, con sus alternativas donde es el principal.',
     )
-  })
-
-  test('sin_ser_principal_en_ninguna_no_menciona_las_alternativas', () => {
-    const aviso = avisoDeEjercicio({ huecos: [uso(1, 10, 'comodin')] })
-    expect(loQueSePierdeDelEjercicio(aviso, true)).not.toContain('alternativas')
   })
 
   test('series_y_rutinas_juntas_se_unen_con_una_coma_y_una_y', () => {
@@ -311,8 +317,9 @@ describe('loQueSePierdeDelEjercicio', () => {
 
   test('oculto_no_ofrece_ocultarlo', () => {
     const aviso = avisoDeEjercicio({ notas: 2, huecos: [uso(1, 10, 'comodin')] })
-    expect(loQueSePierdeDelEjercicio(aviso, true)).not.toContain('ocúltalo')
-    expect(loQueSePierdeDelEjercicio(aviso, false)).toContain(OCULTALO_EJERCICIO)
+    const frase = 'Se borrarán también tus 2 notas, y se quitará de la rutina donde se usa.'
+    expect(loQueSePierdeDelEjercicio(aviso, true)).toBe(frase)
+    expect(loQueSePierdeDelEjercicio(aviso, false)).toBe(`${frase} ${OCULTALO_EJERCICIO}`)
   })
 })
 
@@ -322,5 +329,23 @@ describe('conAviso', () => {
     expect(conAviso('Cuerpo.', null)).toBe('Cuerpo.')
     expect(conAviso(undefined, 'Aviso.')).toBe('Aviso.')
     expect(conAviso(undefined, null)).toBeUndefined()
+  })
+
+  test('borrar_el_ultimo_ejercicio_sin_series_solo_avisa_de_que_la_rutina_se_queda_vacia', () => {
+    // Como lo monta «P4 · Ejercicio de la rutina»: sin series no hay cuerpo, y la frase de la
+    // rutina vacía va sola; con series, detrás de lo que se borra.
+    const rutina = {
+      nombre: 'Pull',
+      slots: [{ id: 7, oculto_desde: null }],
+    } as unknown as Rutina
+    const vacia = avisoDeRutinaVacia(rutina, 7)
+
+    expect(conAviso(loQueSePierdeDelHueco(avisoDeHueco(), false), vacia)).toBe(
+      'Pull se quedará sin ejercicios y no podrás entrenarla hasta que le añadas otro.',
+    )
+    expect(conAviso(loQueSePierdeDelHueco(avisoDeHueco({ series: 2 }), false), vacia)).toBe(
+      `Se borrarán también sus 2 series. ${OCULTALO} ` +
+        'Pull se quedará sin ejercicios y no podrás entrenarla hasta que le añadas otro.',
+    )
   })
 })

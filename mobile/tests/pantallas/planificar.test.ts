@@ -242,9 +242,13 @@ describe('porQueNoSeRestablece', () => {
     )
   })
 
-  test('el_texto_nunca_dice_hoy_ni_ayer_aunque_la_sesion_sea_de_hoy', () => {
-    // Regla del autor: en un texto con fecha, el día con su número.
-    expect(porQueNoSeRestablece('Pull', '2026-11-10', false)).not.toMatch(/\b(hoy|ayer|mañana)\b/)
-    expect(porQueNoSeRestablece('Pull', '2026-11-09', true)).not.toMatch(/\b(hoy|ayer|mañana)\b/)
+  test('una_sesion_de_ayer_tampoco_dice_ayer_sino_la_fecha_entera', () => {
+    // Regla del autor: en un texto con fecha, nunca «hoy», «ayer» ni «mañana» (la de hoy, en
+    // los dos tests de arriba).
+    expect(porQueNoSeRestablece('Pull', '2026-11-09', true)).toBe(
+      'El Pull que hiciste el lunes 9 de noviembre se quedaría sin ningún día de esta semana en ' +
+        'el que contar, y Pull está oculta, así que no puede ir a otro día. Muestra Pull desde la ' +
+        'pestaña Programas o borra la sesión del lunes 9 de noviembre, y después restablece la semana.',
+    )
   })
 })

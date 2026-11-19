@@ -11,6 +11,7 @@
  * Cada fila va en una línea, en el orden de sus ids: un cambio en los datos se ve en el diff.
  * Los saltos de línea de un texto se escriben con `char(10)` para no partir la fila.
  */
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { Bd } from '../../src/logica/bd/bd'
@@ -167,4 +168,11 @@ export function cargarVolcado(bd: Bd, sql: string): void {
     )
   }
   bd.transaccion(() => bd.ejecutarVarias(sql))
+}
+
+/** La base v1 sintética congelada (`BASE_V1`), cargada en una base nueva de la versión 1. */
+export function baseV1ConDatos(): Bd {
+  const bd = baseVaciaEnLaVersion(1)
+  cargarVolcado(bd, readFileSync(BASE_V1, 'utf8'))
+  return bd
 }

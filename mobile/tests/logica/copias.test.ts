@@ -12,7 +12,8 @@ import { crearBd, type Bd } from '../../src/logica/bd/bd'
 import { copiarBase, copiasQueSobran, nombreDeLaCopia, SinCopia } from '../../src/logica/bd/copias'
 import { aplicarMigraciones, versionDeLaBase } from '../../src/logica/bd/migraciones'
 import { motorNode } from '../apoyo/bdNode'
-import { BASE_V1, baseVaciaEnLaVersion, cargarVolcado, volcar } from '../apoyo/volcado'
+import { baseV1ConDatos, volcar } from '../apoyo/volcado'
+import { lanzado } from '../apoyo/lanzado'
 
 let carpeta: string
 /** Las conexiones a archivos que abre el test: se cierran antes de borrar la carpeta. */
@@ -41,27 +42,12 @@ function abrirArchivo(ruta: string): Bd {
   return crearBd(motorNode(conexion))
 }
 
-function baseV1ConDatos(): Bd {
-  const bd = baseVaciaEnLaVersion(1)
-  cargarVolcado(bd, readFileSync(BASE_V1, 'utf8'))
-  return bd
-}
-
 /** Las bases adjuntas además de la propia (`main`) y la temporal de SQLite (`temp`). */
 function basesAdjuntas(bd: Bd): string[] {
   return bd
     .todas<{ name: string }>('PRAGMA database_list')
     .map((d) => d.name)
     .filter((nombre) => nombre !== 'main' && nombre !== 'temp')
-}
-
-function lanzado(fn: () => unknown): unknown {
-  try {
-    fn()
-  } catch (e) {
-    return e
-  }
-  throw new Error('No ha lanzado nada.')
 }
 
 test('la_copia_tiene_las_mismas_filas_secuencias_y_version_y_esta_sana', () => {

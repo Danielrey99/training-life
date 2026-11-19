@@ -203,9 +203,7 @@ describe('fechaTitulo y fechaCorta', () => {
 
   test.each([
     ['2026-11-10', 'martes 10 de noviembre'], // hoy: nunca «hoy»
-    ['2026-11-09', 'lunes 9 de noviembre'],
-    ['2026-11-04', 'miércoles 4 de noviembre'], // hace seis días
-    ['2026-11-03', 'martes 3 de noviembre'], // hace siete
+    ['2026-11-09', 'lunes 9 de noviembre'], // ni «ayer»
     ['2026-08-26', 'miércoles 26 de agosto'],
     ['2026-11-11', 'miércoles 11 de noviembre'], // el futuro, igual
     ['2025-08-26', 'martes 26 de agosto de 2025'],
@@ -220,7 +218,7 @@ describe('fechaTitulo y fechaCorta', () => {
     expect(fechaTitulo('2026-11-08')).toBe('Domingo 8 de noviembre')
   })
 
-  test('fechaCorta_cruzando_el_año_la_de_hace_cuatro_dias_ya_lleva_el_año', () => {
+  test('fechaCorta_de_otro_año_lleva_el_año_aunque_sea_de_hace_pocos_dias', () => {
     ponerHoy(2026, 1, 3)
     expect(fechaCorta('2025-12-30')).toBe('martes 30 de diciembre de 2025')
     expect(fechaCorta('2025-12-20')).toBe('sábado 20 de diciembre de 2025')
@@ -290,14 +288,14 @@ describe('fechaEnFrase y conArticulo', () => {
     expect(fechaEnFrase('2026-11-11', false)).toBe('miércoles 11 de noviembre')
   })
 
+  // Antes, a menos de dos semanas salía «el miércoles 4» sin el mes: ahora, a cualquier
+  // distancia, la fecha entera.
   test.each([
-    ['2026-11-04', 'miércoles 4 de noviembre'], // hace seis días
-    ['2026-11-03', 'martes 3 de noviembre'], // hace siete
-    ['2026-10-28', 'miércoles 28 de octubre'], // hace trece, otro mes
-    ['2026-10-27', 'martes 27 de octubre'], // hace catorce
-    ['2026-11-16', 'lunes 16 de noviembre'], // dentro de seis días
-    ['2026-11-23', 'lunes 23 de noviembre'], // dentro de trece
-    ['2026-11-24', 'martes 24 de noviembre'], // dentro de catorce
+    ['2026-11-04', 'miércoles 4 de noviembre'],
+    ['2026-10-28', 'miércoles 28 de octubre'],
+    ['2026-10-27', 'martes 27 de octubre'],
+    ['2026-11-16', 'lunes 16 de noviembre'],
+    ['2026-11-24', 'martes 24 de noviembre'],
     ['2026-12-05', 'sábado 5 de diciembre'],
     ['2025-11-10', 'lunes 10 de noviembre de 2025'], // otro año: con año
     ['2027-03-01', 'lunes 1 de marzo de 2027'],
@@ -309,8 +307,8 @@ describe('fechaEnFrase y conArticulo', () => {
 
   test('en_otro_año_lleva_dia_de_la_semana_mes_y_año_a_cualquier_distancia', () => {
     ponerHoy(2026, 1, 3)
-    expect(fechaEnFrase('2025-12-24')).toBe('miércoles 24 de diciembre de 2025') // menos de dos semanas
-    expect(fechaEnFrase('2025-12-19')).toBe('viernes 19 de diciembre de 2025') // dos semanas o más
+    expect(fechaEnFrase('2025-12-24')).toBe('miércoles 24 de diciembre de 2025')
+    expect(fechaEnFrase('2025-12-19')).toBe('viernes 19 de diciembre de 2025')
   })
 
   test('conArticulo_nunca_usa_hoy_ayer_ni_manana', () => {

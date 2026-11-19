@@ -6,12 +6,12 @@ backend (`app.fechas`) en `HOY`. Calcularlo con `hoy()` al importar el módulo
 fallaría si la tanda cruzara la medianoche.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 import pytest
 
-from app import fechas
 from tests.ayudas import (
+    consultas_de,
     crear_ejercicio,
     crear_rutina,
     en_texto,
@@ -81,7 +81,10 @@ def test_una_sesion_terminada_admite_mas_series(cliente, grupo_muscular_id):
 
     respuesta = serie_en(cliente, sesion_id, ejercicio_id)
 
-    assert respuesta.status_code == 201
+    assert respuesta.status_code == 201, respuesta.text
+    sesion = cliente.get(f"/entrenamientos/{sesion_id}").json()
+    assert [s["id"] for s in sesion["series"]] == [respuesta.json()["id"]]
+    assert sesion["terminada_en"] is not None
 
 
 # --- Una sesión por día --------------------------------------------------
@@ -349,7 +352,7 @@ def test_el_listado_con_el_rango_invertido_da_422(cliente):
     assert respuesta.json()["detail"] == rango_invertido(HOY, AYER)
 
 
-# --- La rutina de cada sesión --------------------------------------------
+# --- La rutina y las series de cada sesión --------------------------------
 
 
 def test_el_listado_sin_terminar_nombra_la_rutina_aunque_este_oculta(cliente):
@@ -391,7 +394,7 @@ def test_cada_respuesta_de_una_sesion_trae_su_rutina(cliente):
     }
 
     for verbo, respuesta in respuestas.items():
-        assert respuesta.status_code in (200, 201), (verbo, respuesta.text)
+        assert respuesta.status_code == (201 if verbo == "POST" else 200), (verbo, respuesta.text)
         assert respuesta.json()["rutina_id"] == pull, verbo
         assert respuesta.json()["rutina"] == rutina, verbo
 
@@ -401,7 +404,6 @@ def test_el_listado_no_hace_mas_consultas_con_sesiones_de_mas_rutinas(cliente):
     rutinas distintas hacen las mismas consultas que cinco de una sola. Se compara con
     el mismo número de sesiones para medir solo la rutina, no lo demás de cada sesión.
     """
-    from tests.ayudas import consultas_de
 
     def cinco_sesiones(rutinas):
         for dias_atras, rutina_id in enumerate(rutinas, start=1):
@@ -421,6 +423,42 @@ def test_el_listado_no_hace_mas_consultas_con_sesiones_de_mas_rutinas(cliente):
     assert con_cinco_rutinas == con_una_rutina
 
 
+def test_el_listado_no_hace_mas_consultas_con_mas_sesiones_series_y_ejercicios(
+    cliente, grupo_muscular_id
+):
+    """Las series de las sesiones y su ejercicio se cargan de una vez para toda la
+    lista: una sesión con una serie hace las mismas consultas que cinco, cuatro de ellas
+    con tres series, de trece ejercicios distintos.
+
+    Regresión: antes se pedían las series de cada sesión y el ejercicio de cada serie
+    por separado, y con un historial largo eran cientos de consultas.
+    """
+    rutina = crear_rutina(cliente)
+
+    def sesion_con(dias_atras, ejercicios):
+        sesion = entrenar(cliente, HOY - timedelta(days=dias_atras), rutina).json()["id"]
+        for numero, ejercicio in enumerate(ejercicios, start=1):
+            respuesta = serie_en(cliente, sesion, ejercicio, numero=numero)
+            assert respuesta.status_code == 201, respuesta.text
+
+    sesion_con(1, [crear_ejercicio(cliente, grupo_muscular_id, "Ejercicio 0")])
+    con_una = consultas_de(lambda: cliente.get("/entrenamientos"))
+    for dias_atras in range(2, 6):
+        sesion_con(
+            dias_atras,
+            [
+                crear_ejercicio(cliente, grupo_muscular_id, f"Ejercicio {dias_atras}-{n}")
+                for n in range(3)
+            ],
+        )
+    con_cinco = consultas_de(lambda: cliente.get("/entrenamientos"))
+
+    listado = cliente.get("/entrenamientos").json()
+    assert [len(sesion["series"]) for sesion in listado] == [1, 3, 3, 3, 3]
+    assert len({s["ejercicio"]["nombre"] for sesion in listado for s in sesion["series"]}) == 13
+    assert con_cinco == con_una
+
+
 # --- El futuro no se registra --------------------------------------------
 
 
@@ -437,28 +475,23 @@ def test_no_se_puede_apuntar_un_entrenamiento_en_el_futuro(cliente):
     assert cliente.get("/entrenamientos").json() == []
 
 
-# --- "Hoy" es el de Madrid, no el del servidor ----------------------------
+# --- Sin cabecera, "hoy" es el de Madrid, no el del servidor --------------
 #
+# Con la cabecera `X-Zona-Horaria`, el de esa zona (`test_zona_de_la_peticion.py`).
 # El contenedor corre en UTC. Entre medianoche y la 1 o las 2 de la madrugada
 # (según el horario de verano), en España ya es el día siguiente y en UTC todavía
 # no: si el backend usara la fecha del servidor, la sesión de las 00:30 quedaría
 # en el día anterior o se rechazaría por "futura". Se congela el reloj de
 # `app.fechas` en uno de esos instantes; todo lo que pasa por `hoy()` lo ve.
 
-# 30 de junio de 2025, 22:30 en UTC = 1 de julio, 00:30 en Madrid (CEST, UTC+2). Lejos
+# 1 de julio de 2025, 00:30 en Madrid (CEST, UTC+2) = 30 de junio, 22:30 en UTC. Lejos
 # de la fecha real a propósito: si `hoy()` dejara de pasar por el reloj de Madrid,
 # estos tests no podrían acertar por casualidad.
-INSTANTE_UTC = datetime(2025, 6, 30, 22, 30, tzinfo=timezone.utc)
 
 
 @pytest.fixture
-def madrugada_en_madrid(monkeypatch):
-    class RelojCongelado(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return INSTANTE_UTC.astimezone(tz)
-
-    monkeypatch.setattr(fechas, "datetime", RelojCongelado)
+def madrugada_en_madrid(hoy_es):
+    hoy_es(date(2025, 7, 1), time(0, 30))
 
 
 def test_a_las_00_30_en_espana_se_empieza_la_sesion_del_dia_nuevo(cliente, madrugada_en_madrid):

@@ -13,6 +13,7 @@ import { cargarFallo, ultimoFallo } from '../../src/logica/rastro'
 import type { NuevaSerie } from '../../src/logica/tipos'
 import {
   EJERCICIO_YA_NO_EXISTE,
+  PIDE_MODO,
   crear_ejercicio,
   crear_rutina,
   dejar_planificado,
@@ -57,7 +58,9 @@ describe('api', () => {
 
     expect(fallo).toBeInstanceOf(ErrorDeApi)
     expect(fallo.estado).toBe(409)
-    expect(fallo.detalle).toEqual({ mensaje: fallo.message, campo: 'nombre' })
+    const mensaje = 'Ya tienes un ejercicio que se llama «Remo». Elige otro nombre.'
+    expect(fallo.message).toBe(mensaje)
+    expect(fallo.detalle).toEqual({ mensaje, campo: 'nombre' })
     expect(fallo.message).toBe('Ya tienes un ejercicio que se llama «Remo». Elige otro nombre.')
     expect(esDelCampo(fallo, 'nombre')).toBe(true)
     expect(esDelCampo(fallo, 'fecha')).toBe(false)
@@ -464,7 +467,10 @@ test('los_parametros_del_plan_y_del_resumen_llegan_con_su_nombre', async () => {
   const { cliente, api } = conHistorial()
 
   expect(await api.hoy('2026-09-14')).toEqual(cliente.get('/plan/hoy?fecha=2026-09-14').json())
-  expect(await api.hoy('2026-09-14')).not.toEqual(await api.hoy())
+  expect([(await api.hoy('2026-09-14')).fecha, (await api.hoy()).fecha]).toEqual([
+    '2026-09-14',
+    '2026-09-16',
+  ])
   const desdeEl20 = await api.excepciones({ desde: '2026-09-20' })
   expect(desdeEl20).toEqual(cliente.get('/plan/excepciones?desde=2026-09-20').json())
   expect(desdeEl20).not.toEqual(await api.excepciones())
@@ -486,13 +492,23 @@ test('restablecer_la_semana_solo_quita_los_dias_del_rango', async () => {
 test('borrar_con_modo_ocultar_oculta_en_vez_de_pedir_el_modo', async () => {
   const { api, press, push } = conHistorial()
 
-  // Sin el modo, con historial, es un 409 que pide elegir.
-  await expect(api.borrarEjercicio(press)).rejects.toMatchObject({ estado: 409 })
+  // Sin el modo, con historial, es un 409 que pide elegir, y no oculta nada.
+  await expect(api.borrarEjercicio(press)).rejects.toMatchObject({
+    estado: 409,
+    message: PIDE_MODO.ejercicio,
+  })
+  await expect(api.borrarRutina(push)).rejects.toMatchObject({
+    estado: 409,
+    message: PIDE_MODO.rutina,
+  })
+  expect((await api.ejercicio(press)).oculto_desde).toBeNull()
+  expect((await api.rutina(push)).oculto_desde).toBeNull()
+
   await api.borrarEjercicio(press, 'ocultar')
   await api.borrarRutina(push, 'ocultar')
 
-  expect((await api.ejercicio(press)).oculto_desde).not.toBeNull()
-  expect((await api.rutina(push)).oculto_desde).not.toBeNull()
+  expect((await api.ejercicio(press)).oculto_desde).toBe('2026-09-16')
+  expect((await api.rutina(push)).oculto_desde).toBe('2026-09-16')
 })
 
 test('borrar_las_series_de_un_hueco_solo_se_lleva_las_de_ese_hueco', async () => {

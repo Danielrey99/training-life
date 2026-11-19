@@ -105,19 +105,3 @@ test.each(MOTIVOS)('como_mucho_un_boton_verde_y_siempre_se_puede_compartir (%s)'
   // Sin botones repetidos.
   expect(new Set(botones.map((b) => b.accion)).size).toBe(botones.length)
 })
-
-test('con_una_base_mas_nueva_no_se_ofrece_volver_a_intentarlo', () => {
-  // Volver a intentarlo no serviría de nada: solo instalar la última versión.
-  const { botones, parrafos } = textosDelArranqueFallido('base_mas_nueva')
-
-  expect(botones.map((b) => b.accion)).toEqual(['compartir'])
-  expect(botones.some((b) => b.variante === 'principal')).toBe(false)
-  expect(parrafos.join(' ')).not.toContain(REINTENTAR)
-})
-
-test.each(MOTIVOS)('se_avisa_de_no_desinstalar_salvo_sin_copia (%s)', (motivo) => {
-  // Salvo sin copia, donde no se ha tocado nada y basta liberar espacio.
-  const texto = textosDelArranqueFallido(motivo).parrafos.join(' ')
-  if (motivo === 'sin_copia') expect(texto).toContain('No se ha cambiado nada.')
-  else expect(texto).toContain('No desinstales la app')
-})

@@ -1135,7 +1135,8 @@ def test_en_una_sesion_de_una_rutina_ya_oculta_se_pueden_seguir_apuntando_series
         f"/entrenamientos/{entrenamiento_id}/series", json=cuerpo_serie(principal, slot_id)
     )
 
-    assert respuesta.status_code == 201
+    assert respuesta.status_code == 201, respuesta.text
+    assert [s["id"] for s in series_de(cliente, entrenamiento_id)] == [respuesta.json()["id"]]
 
 
 # --- Una rutina que ya estuvo en el plan -----------------------------------

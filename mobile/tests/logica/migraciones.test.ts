@@ -2,7 +2,6 @@
  * Tests de las migraciones del teléfono (`PRAGMA user_version`). Sustituyen a los de la
  * cadena de Alembic del backend.
  */
-import { readFileSync } from 'node:fs'
 
 import type { Bd } from '../../src/logica/bd/bd'
 import {
@@ -19,7 +18,9 @@ import { ESQUEMA_V1 } from '../../src/logica/bd/esquema'
 import { huella } from '../../src/logica/bd/siembra'
 import { abrirBdNode } from '../apoyo/bdNode'
 import { rehacerIgual } from '../apoyo/rehacerIgual'
-import { BASE_V1, baseVaciaEnLaVersion, cargarVolcado, volcar } from '../apoyo/volcado'
+import { baseV1ConDatos, volcar } from '../apoyo/volcado'
+import { contar } from '../apoyo/filas'
+import { lanzado } from '../apoyo/lanzado'
 
 function tablas(bd: Bd): string[] {
   return bd
@@ -59,15 +60,10 @@ test('una_base_de_una_version_mas_nueva_lanza_base_mas_nueva_sin_tocarla', () =>
   const bd = abrirBdNode()
   bd.ejecutarVarias(`PRAGMA user_version = ${VERSION_ACTUAL + 1}`)
 
-  let lanzado: unknown
-  try {
-    aplicarMigraciones(bd)
-  } catch (e) {
-    lanzado = e
-  }
+  const error = lanzado(() => aplicarMigraciones(bd))
 
-  expect(lanzado).toBeInstanceOf(BaseMasNueva)
-  expect(lanzado).toMatchObject({
+  expect(error).toBeInstanceOf(BaseMasNueva)
+  expect(error).toMatchObject({
     versionDeLaBase: VERSION_ACTUAL + 1,
     versionDeLaApp: VERSION_ACTUAL,
     message:
@@ -154,28 +150,8 @@ test('cada_paso_publicado_conserva_su_huella', () => {
 
 const V1 = MIGRACIONES[0]
 
-function baseV1ConDatos(): Bd {
-  const bd = baseVaciaEnLaVersion(1)
-  cargarVolcado(bd, readFileSync(BASE_V1, 'utf8'))
-  return bd
-}
-
 function clavesAjenas(bd: Bd): number {
   return bd.una<{ foreign_keys: number }>('PRAGMA foreign_keys')!.foreign_keys
-}
-
-function filas(bd: Bd, tabla: string): number {
-  return bd.una<{ n: number }>(`SELECT COUNT(*) AS n FROM ${tabla}`)!.n
-}
-
-/** Lo que lanza `fn`; si no lanza nada, el test falla. */
-function lanzado(fn: () => unknown): unknown {
-  try {
-    fn()
-  } catch (e) {
-    return e
-  }
-  throw new Error('No ha lanzado nada.')
 }
 
 /** El volcado con otra versión en la cabecera: para comparar solo los datos. */
@@ -195,7 +171,7 @@ function expectIntacta(bd: Bd, volcado: string, esquema: unknown[]): void {
 test('rehacer_entrenamientos_sin_claves_ajenas_conserva_todas_sus_series', () => {
   const bd = baseV1ConDatos()
   const antes = volcar(bd)
-  expect(filas(bd, 'series')).toBeGreaterThan(0)
+  expect(contar(bd, 'series')).toBeGreaterThan(0)
 
   const aplicados = aplicarMigraciones(bd, [
     V1,
@@ -275,6 +251,27 @@ test('renombrar_la_tabla_vieja_en_vez_de_la_nueva_se_para_y_se_deshace', () => {
   expectIntacta(bd, volcado, esquema)
 })
 
+test('un_paso_que_quita_una_tabla_entera_sin_declararla_se_para_y_se_deshace', () => {
+  // Las notas no tienen hijas: sin claves ajenas, nada más lo para que la foto de antes.
+  const bd = baseV1ConDatos()
+  const volcado = volcar(bd)
+  const esquema = esquemaEntero(bd)
+
+  const error = lanzado(() =>
+    aplicarMigraciones(bd, [
+      V1,
+      { version: 2, sinClavesAjenas: true, sql: 'DROP TABLE notas_ejercicio;' },
+    ]),
+  )
+
+  expect(error).toBeInstanceOf(MigracionPeligrosa)
+  expect(error).toMatchObject({
+    version: 2,
+    message: 'La puesta al día a la versión 2 quita la tabla notas_ejercicio.',
+  })
+  expectIntacta(bd, volcado, esquema)
+})
+
 test.each([
   [[], /deja la tabla (entrenamientos|series) con 0 filas de \d+/],
   // Declarar solo las sesiones no basta: el CASCADE se lleva también sus series.
@@ -312,7 +309,7 @@ test('borrar_sesiones_declarando_sesiones_y_series_pasa', () => {
   ])
 
   expect(versionDeLaBase(bd)).toBe(2)
-  expect([filas(bd, 'entrenamientos'), filas(bd, 'series')]).toEqual([0, 0])
+  expect([contar(bd, 'entrenamientos'), contar(bd, 'series')]).toEqual([0, 0])
 })
 
 test('un_paso_sin_claves_que_deja_series_huerfanas_se_para_nombrando_la_tabla', () => {
@@ -365,7 +362,7 @@ test.each([
   expectIntacta(bd, volcado, esquema)
   // Y que de verdad actúan: el CASCADE se lleva las series.
   bd.ejecutar('DELETE FROM entrenamientos')
-  expect(filas(bd, 'series')).toBe(0)
+  expect(contar(bd, 'series')).toBe(0)
 })
 
 test.each([
@@ -688,7 +685,7 @@ test('un_lote_mixto_va_en_una_transaccion_si_falla_el_segundo_no_queda_el_primer
 
 test('un_lote_mixto_que_sale_bien_deja_los_dos_pasos', () => {
   const bd = baseV1ConDatos()
-  const series = filas(bd, 'series')
+  const series = contar(bd, 'series')
 
   expect(
     aplicarMigraciones(bd, [
@@ -701,7 +698,7 @@ test('un_lote_mixto_que_sale_bien_deja_los_dos_pasos', () => {
   expect(versionDeLaBase(bd)).toBe(3)
   expect(tablas(bd)).toContain('extra')
   expect(bd.todas('SELECT DISTINCT notas FROM entrenamientos')).toEqual([{ notas: 'del paso 2' }])
-  expect(filas(bd, 'series')).toBe(series)
+  expect(contar(bd, 'series')).toBe(series)
   expect(clavesAjenas(bd)).toBe(1)
 })
 
@@ -713,9 +710,13 @@ test('en_un_lote_mixto_el_cascade_de_un_paso_normal_no_actua_y_lo_para_foreign_k
   }
   // Solo, con las claves encendidas, el CASCADE se lleva sus series y pasa.
   const solo = baseV1ConDatos()
-  const series = filas(solo, 'series')
+  const series = contar(solo, 'series')
+  const deEsaSesion = solo.una<{ n: number }>(
+    'SELECT count(*) AS n FROM series WHERE entrenamiento_id = (SELECT min(entrenamiento_id) FROM series)',
+  )!.n
+  expect(deEsaSesion).toBeGreaterThan(0)
   aplicarMigraciones(solo, [V1, borrarUnaSesion])
-  expect(filas(solo, 'series')).toBeLessThan(series)
+  expect(contar(solo, 'series')).toBe(series - deEsaSesion)
 
   // Con un paso sin claves detrás, el lote entero va sin ellas: las series se quedan huérfanas.
   const mixto = baseV1ConDatos()
