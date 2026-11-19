@@ -54,8 +54,10 @@ export function enKilos(valor: number): string {
   return `${redondeado.toLocaleString('es-ES', { maximumFractionDigits: 1 })} ${unidad()}`
 }
 
+// El signo, solo si la cifra ya escrita no es cero: una diferencia de décimas que se
+// redondea a «0 kg» o «0 s» no ha subido ni bajado, y «−0 kg» confundiría.
 const conSigno = (diferencia: number, texto: string) =>
-  `${diferencia > 0 ? '+' : diferencia < 0 ? '−' : ''}${texto}`
+  `${!/[1-9]/.test(texto) ? '' : diferencia > 0 ? '+' : diferencia < 0 ? '−' : ''}${texto}`
 
 const reps = (cuantas: number) => `${numeroLegible(cuantas, 1)} ${cuantas === 1 ? 'rep' : 'reps'}`
 

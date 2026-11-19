@@ -272,7 +272,6 @@ describe('textos de tiempo', () => {
     expect(tiempo.cambio(-15)).toBe('−15 s')
     expect(tiempo.cambio(0)).toBe('0 s')
     expect(tiempo.cambio(75)).toBe('+1 min 15 s')
-    expect(tiempo.cambio(-0.4)).toBe('−0 s')
   })
 
   test('el_peso_de_un_ejercicio_de_tiempo_es_la_carga_mas_alta', () => {
@@ -281,6 +280,29 @@ describe('textos de tiempo', () => {
     expect(peso.valor(conPeso)).toBe(10)
     expect(peso.escribir(10)).toBe('10 kg')
     expect(peso.globo(conPeso, 10)).toBe('10 kg')
+  })
+})
+
+describe('un cambio que se escribe como cero', () => {
+  // Antes salía «−0 kg» o «+0 s» (el signo de la diferencia sin redondear junto a la cifra
+  // redondeada): una diferencia que se escribe como cero va sin signo, como `cambio(0)`.
+  const s = sesion({ duracion_s: 45, peso: '10.00', repeticiones: 8 })
+
+  test.each<[TipoRegistro, string, string]>([
+    ['tiempo', 'tiempo', '0 s'],
+    ['peso_reps', 'rm', '0 kg'],
+    ['corporal', 'reps', '0 reps'],
+  ])('la_diferencia_cero_se_escribe_sin_signo (%s %s)', (tipo, clave, texto) => {
+    expect(medida(tipo, clave, [s]).cambio(0)).toBe(texto)
+  })
+
+  test.each<[TipoRegistro, string, number, string]>([
+    ['tiempo', 'tiempo', -0.4, '0 s'],
+    ['tiempo', 'tiempo', 0.4, '0 s'],
+    ['peso_reps', 'rm', -0.04, '0 kg'],
+    ['corporal', 'reps', 0.04, '0 reps'],
+  ])('tampoco_lleva_signo_si_redondea_a_cero (%s %s %d)', (tipo, clave, diferencia, texto) => {
+    expect(medida(tipo, clave, [s]).cambio(diferencia)).toBe(texto)
   })
 })
 
