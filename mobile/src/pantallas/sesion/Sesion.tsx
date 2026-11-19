@@ -9,8 +9,8 @@
  * Como en la web: terminar lleva al día en el historial; cancelar, a Entrenar o, si la sesión
  * es de un día pasado, a su mes del calendario; y la flecha, a la pantalla de la que cuelga.
  */
-import { router, useLocalSearchParams } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
+import { useCallback, useEffect, useState } from 'react'
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
@@ -126,17 +126,20 @@ export function Sesion() {
 
   // El atrás de Android, en una sesión de un día pasado, hace lo mismo que la flecha (decisión
   // del autor): al día o al mes, y no a Entrenar, que es la pila en la que vive la sesión.
+  // Solo mientras se ve: con otra pantalla encima, el atrás es suyo.
   const fechaPasada = sesion && sesion.fecha < hoy() ? sesion.fecha : null
   const conSeries = (sesion?.series.length ?? 0) > 0
-  useEffect(() => {
-    if (!fechaPasada) return
-    const suscripcion = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (conSeries) alDia(fechaPasada)
-      else alMes(fechaPasada)
-      return true
-    })
-    return () => suscripcion.remove()
-  }, [fechaPasada, conSeries])
+  useFocusEffect(
+    useCallback(() => {
+      if (!fechaPasada) return
+      const suscripcion = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (conSeries) alDia(fechaPasada)
+        else alMes(fechaPasada)
+        return true
+      })
+      return () => suscripcion.remove()
+    }, [fechaPasada, conSeries]),
+  )
 
   const fondo = { flex: 1, backgroundColor: c.fondo }
   if (error) {
