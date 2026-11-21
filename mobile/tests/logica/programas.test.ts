@@ -920,6 +920,38 @@ test('ocultar_el_activo_cierra_su_ultimo_periodo_el_dia_en_que_se_oculta', () =>
   expect(cliente.get(`/programas/${programa.id}`).json().ultimo_periodo).toEqual(periodo(10, 0))
 })
 
+test('ocultar_con_el_ultimo_periodo_cerrado_antes_de_hoy_oculta_desde_hoy', () => {
+  const programa = crear_programa(cliente)
+  periodo_cerrado(programa.id, 30, 5)
+
+  ocultar_programa(programa.id)
+
+  expect(cliente.get(`/programas/${programa.id}`).json().oculto_desde).toBe(hoy())
+})
+
+test('ocultar_con_el_reloj_por_detras_de_su_ultimo_periodo_no_lo_deja_inimportable', () => {
+  // Con el reloj o la zona hacia atrás (un viaje), «hoy» puede ir por detrás de un periodo ya
+  // cerrado. Antes `oculto_desde` era siempre «hoy» (el 16) y quedaba anterior al fin del
+  // periodo (el 17): el archivo exportado se rechazaba al importar con «se dejó de usar …
+  // después de ocultarse». Ahora es el mayor de los dos.
+  reloj.fijar('2026-09-17')
+  const programa = crear_programa(cliente)
+  insertar(bd, 'programa_periodos', {
+    programa_id: programa.id,
+    desde: '2026-09-10',
+    hasta: '2026-09-17',
+  })
+  reloj.fijar('2026-09-16')
+
+  ocultar_programa(programa.id)
+
+  expect(cliente.get(`/programas/${programa.id}`).json().oculto_desde).toBe('2026-09-17')
+  const archivo = cliente.get('/datos/exportar').json()
+  reloj.fijar('2026-09-17') // la copia se carga donde el reloj va bien
+  const respuesta = cliente.post('/datos/importar', { json: archivo })
+  expect(respuesta.status_code).toBe(200)
+})
+
 test('el_ultimo_periodo_sale_en_los_listados_y_en_el_detalle', () => {
   // Cada programa con el suyo, y no el de otro: el listado los carga todos de una vez y se
   // podrían cruzar.

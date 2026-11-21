@@ -863,6 +863,42 @@ def test_ocultar_el_activo_cierra_su_ultimo_periodo_el_dia_en_que_se_oculta(clie
     assert cliente.get(f"/programas/{programa['id']}").json()["ultimo_periodo"] == periodo(10, 0)
 
 
+def test_ocultar_con_el_ultimo_periodo_cerrado_antes_de_hoy_oculta_desde_hoy(cliente, sesion_bd):
+    programa = crear_programa(cliente)
+    periodo_cerrado(sesion_bd, programa["id"], desde_hace=30, hasta_hace=5)
+
+    ocultar_programa(cliente, programa["id"])
+
+    assert cliente.get(f"/programas/{programa['id']}").json()["oculto_desde"] == hoy().isoformat()
+
+
+def test_ocultar_con_el_reloj_por_detras_de_su_ultimo_periodo_no_lo_deja_inimportable(
+    cliente, sesion_bd, hoy_es
+):
+    """Con el reloj o la zona hacia atrás (un viaje), «hoy» puede ir por detrás de un
+    periodo ya cerrado. Antes `oculto_desde` era siempre «hoy» (el 16) y quedaba
+    anterior al fin del periodo (el 17): el archivo exportado se rechazaba al importar
+    con «se dejó de usar … después de ocultarse». Ahora es el mayor de los dos.
+    """
+    hoy_es(date(2026, 9, 17))
+    programa = crear_programa(cliente)
+    sesion_bd.add(
+        ProgramaPeriodo(
+            programa_id=programa["id"], desde=date(2026, 9, 10), hasta=date(2026, 9, 17)
+        )
+    )
+    sesion_bd.commit()
+    hoy_es(date(2026, 9, 16))
+
+    ocultar_programa(cliente, programa["id"])
+
+    assert cliente.get(f"/programas/{programa['id']}").json()["oculto_desde"] == "2026-09-17"
+    archivo = cliente.get("/datos/exportar").json()
+    hoy_es(date(2026, 9, 17))  # la copia se carga donde el reloj va bien
+    respuesta = cliente.post("/datos/importar", json=archivo)
+    assert respuesta.status_code == 200, respuesta.text
+
+
 def test_el_ultimo_periodo_sale_en_los_listados_y_en_el_detalle(cliente, sesion_bd):
     """Cada programa con el suyo, y no el de otro: el listado los carga todos de
     una vez y se podrían cruzar.

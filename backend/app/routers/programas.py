@@ -2,7 +2,7 @@ from datetime import date, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
@@ -293,9 +293,16 @@ def borrar_programa(
     if modo == "ocultar":
         if programa.activo:
             _cerrar_periodo_abierto(db)
-        # Si ya estaba oculto, se conserva desde cuándo.
+        # Si ya estaba oculto, se conserva desde cuándo. Nunca antes del último día en
+        # que se usó: con el reloj o la zona hacia atrás (un viaje), «hoy» puede ir por
+        # detrás de un periodo ya cerrado, y la copia exportada no se podría importar.
         if programa.oculto_desde is None:
-            programa.oculto_desde = hoy()
+            ultimo_dia = db.scalar(
+                select(func.max(ProgramaPeriodo.hasta)).where(
+                    ProgramaPeriodo.programa_id == programa.id
+                )
+            )
+            programa.oculto_desde = max(hoy(), ultimo_dia or hoy())
         db.commit()
         return
 

@@ -317,11 +317,18 @@ export function borrarPrograma(ctx: Contexto, programaId: number, modo: ModoBorr
 
   if (modo === 'ocultar') {
     if (estaActivo(ctx, programaId)) cerrarPeriodoAbierto(ctx)
-    // Si ya estaba oculto, se conserva desde cuándo.
+    // Si ya estaba oculto, se conserva desde cuándo. Nunca antes del último día en que se
+    // usó: con el reloj o la zona hacia atrás (un viaje), «hoy» puede ir por detrás de un
+    // periodo ya cerrado, y la copia exportada no se podría importar.
     if (programa.oculto_desde === null) {
+      const hoy = ctx.reloj.hoy()
+      const ultimoDia = ctx.bd.una<{ ultimo: string | null }>(
+        'SELECT MAX(hasta) AS ultimo FROM programa_periodos WHERE programa_id = ?',
+        programaId,
+      )!.ultimo
       ctx.bd.ejecutar(
         'UPDATE programas SET oculto_desde = ? WHERE id = ?',
-        ctx.reloj.hoy(),
+        ultimoDia !== null && ultimoDia > hoy ? ultimoDia : hoy,
         programaId,
       )
     }
