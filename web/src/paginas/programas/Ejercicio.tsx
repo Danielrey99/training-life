@@ -310,8 +310,14 @@ export function Ejercicio() {
   }
 
   async function recargar() {
-    const leidos = await leer(idRutina, clave)
-    if (leidos !== 'sin-borrador') aplicar(leidos)
+    // Tras una acción que ya se hizo: si releer falla, lo dice la pantalla, no el diálogo,
+    // que se cierra (si no, haría creer que la acción no se hizo).
+    try {
+      const leidos = await leer(idRutina, clave)
+      if (leidos !== 'sin-borrador') aplicar(leidos)
+    } catch (fallo) {
+      setError(fallo)
+    }
   }
 
   return (

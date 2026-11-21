@@ -179,7 +179,13 @@ export function Rutina() {
     })
 
   async function cargar() {
-    setRutina(await api.rutina(id))
+    // Tras una acción que ya se hizo: si releer falla, lo dice la pantalla, no el diálogo,
+    // que se cierra (si no, haría creer que la acción no se hizo).
+    try {
+      setRutina(await api.rutina(id))
+    } catch (fallo) {
+      setError(fallo)
+    }
   }
 
   function empezarAEditar() {

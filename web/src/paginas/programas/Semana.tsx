@@ -152,7 +152,13 @@ export function Semana() {
 
   /** Vuelve a leerlo todo tras un cambio: el activo, los días, si está oculto. */
   async function cargar() {
-    setDatos(await leer(id))
+    // Tras una acción que ya se hizo: si releer falla, lo dice la pantalla, no el diálogo,
+    // que se cierra (si no, haría creer que la acción no se hizo).
+    try {
+      setDatos(await leer(id))
+    } catch (fallo) {
+      setError(fallo)
+    }
   }
 
   const cerrarHoja = useCallback(() => setHojaDe(null), [])

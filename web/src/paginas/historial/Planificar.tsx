@@ -106,9 +106,15 @@ export function Planificar() {
   /** Vuelve a leer todo lo cargado: un cambio puede mover lo que se hizo por adelantado. */
   const recargar = useCallback(async () => {
     if (!resumen || !ultimo) return
-    const lista = await leerDias(resumen.fecha, ultimo)
-    // Las semanas que llegaron mientras tanto (al bajar) se conservan.
-    setDias((antes) => [...lista, ...antes.filter((dia) => dia.fecha > ultimo)])
+    // Tras un cambio que ya se hizo: si releer falla, lo dice la pantalla, no el diálogo ni
+    // la hoja, que se cierran (si no, harían creer que el cambio no se hizo).
+    try {
+      const lista = await leerDias(resumen.fecha, ultimo)
+      // Las semanas que llegaron mientras tanto (al bajar) se conservan.
+      setDias((antes) => [...lista, ...antes.filter((dia) => dia.fecha > ultimo)])
+    } catch (fallo) {
+      setError(fallo)
+    }
   }, [resumen, ultimo])
 
   const cargarMas = useCallback(async () => {

@@ -169,7 +169,13 @@ export function Ficha() {
 
   /** Tras un cambio, todo de nuevo: el aviso de oculto, las notas y los botones cambian. */
   async function recargar() {
-    setDatos(await leer())
+    // Tras una acción que ya se hizo: si releer falla, lo dice la pantalla, no el diálogo,
+    // que se cierra (si no, haría creer que la acción no se hizo).
+    try {
+      setDatos(await leer())
+    } catch (fallo) {
+      setError(fallo)
+    }
   }
 
   function alternarOcultos() {
