@@ -60,12 +60,15 @@ function fila(hueco: HuecoDeRutina, alAbrir?: () => void, oculto = false): FilaD
 }
 
 /**
- * A la pantalla de la que se vino: la ficha de un ejercicio (en la pestaña Ejercicios, que
- * la abre con `ejercicio` en los parámetros), la lista o la semana de un programa; si no, a la
- * lista.
+ * A la pantalla de la que se vino: Entrenar (que la abre con `desde: 'entrenar'` cuando la
+ * rutina de hoy no tiene ejercicios, para volver a empezarla), la ficha de un ejercicio (en la
+ * pestaña Ejercicios, que la abre con `ejercicio` en los parámetros), la lista o la semana de
+ * un programa; si no, a la lista.
  */
-function volverDeLaRutina(ejercicio: string | undefined) {
-  if (ejercicio) {
+function volverDeLaRutina(ejercicio: string | undefined, desde: string | undefined) {
+  if (desde === 'entrenar') {
+    router.navigate('/')
+  } else if (ejercicio) {
     router.navigate(
       { pathname: '/ejercicios/[id]', params: { id: ejercicio } },
       { withAnchor: true },
@@ -77,12 +80,17 @@ function volverDeLaRutina(ejercicio: string | undefined) {
 export function Rutina() {
   const c = useColores()
   const e = useEstilos(c)
-  const { id: idDeLaRuta = '', ejercicio } = useLocalSearchParams<{
+  const {
+    id: idDeLaRuta = '',
+    ejercicio,
+    desde,
+  } = useLocalSearchParams<{
     id: string
     ejercicio?: string
+    desde?: string
   }>()
   const id = Number(idDeLaRuta)
-  const volver = useCallback(() => volverDeLaRutina(ejercicio), [ejercicio])
+  const volver = useCallback(() => volverDeLaRutina(ejercicio, desde), [ejercicio, desde])
 
   const [rutina, setRutina] = useState<DatosRutina | null>(null)
   const [error, setError] = useState<unknown>(null)

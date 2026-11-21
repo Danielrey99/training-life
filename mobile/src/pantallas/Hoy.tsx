@@ -612,7 +612,10 @@ Añádele alguno desde la pestaña Programas para poder entrenarla.`}
                   variante="principal"
                   alPulsar={() =>
                     router.navigate(
-                      { pathname: '/programas/rutinas/[id]', params: { id: String(rutina!.id) } },
+                      {
+                        pathname: '/programas/rutinas/[id]',
+                        params: { id: String(rutina!.id), desde: 'entrenar' },
+                      },
                       { withAnchor: true },
                     )
                   }
