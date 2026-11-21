@@ -88,6 +88,18 @@ function desdeHueco(hueco: HuecoDeRutina): Formulario {
   }
 }
 
+/**
+ * Lo que decide si hay cambios sin guardar: el principal, las alternativas (por su id) y los
+ * objetivos. Con los objetos enteros, volver a elegir el mismo ejercicio contaría como cambio.
+ */
+function huellaDe(formulario: Formulario): string {
+  return JSON.stringify([
+    formulario.principal?.id ?? null,
+    formulario.objetivo,
+    formulario.alternativas.map((alternativa) => [alternativa.ejercicio.id, alternativa.objetivo]),
+  ])
+}
+
 /** Lo que no vale, dicho para quien lo rellena; nulo si todo está bien. */
 function queFalta(formulario: Formulario) {
   if (!formulario.principal) return 'Elige el ejercicio principal.'
@@ -220,6 +232,13 @@ export function Ejercicio() {
     subtitulo = `${nombreDeRutina} · será el ejercicio ${cuantos + 1}`
   }
   const principalNombre = formulario.principal?.nombre ?? 'el ejercicio'
+  // Ocultar y borrar actúan sobre lo guardado: el título nombra el ejercicio guardado, y si se
+  // cambió algo sin guardar, el diálogo avisa de que se pierde (decisión del autor, 20-11-2026).
+  const guardado = origen.tipo === 'existente' ? origen.hueco.ejercicio_principal.nombre : null
+  const seCambiaSinGuardar =
+    origen.tipo === 'existente' && huellaDe(formulario) !== huellaDe(desdeHueco(origen.hueco))
+      ? 'Lo que has cambiado sin guardar se perderá.'
+      : null
 
   function cambiar(cambios: Partial<Formulario>) {
     setFormulario((antes) => ({ ...antes, ...cambios }))
@@ -575,10 +594,13 @@ export function Ejercicio() {
       )}
       {pregunta === 'ocultar' && origen.tipo === 'existente' && (
         <Dialogo
-          titulo={`¿Ocultar ${principalNombre} en ${origen.rutina.nombre}?`}
+          titulo={`¿Ocultar ${guardado} en ${origen.rutina.nombre}?`}
           cuerpo={conAviso(
             `Dejará de salir en esta rutina y en tus próximas sesiones. Lo que hiciste con él sigue en tu historial, y podrás volver a mostrarlo desde la rutina. ${CAMBIARLO}`,
-            avisoDeRutinaVacia(origen.rutina, origen.hueco.id),
+            conAviso(
+              avisoDeRutinaVacia(origen.rutina, origen.hueco.id) ?? undefined,
+              seCambiaSinGuardar,
+            ) ?? null,
           )}
           confirmar="Ocultar"
           alConfirmar={async () => {
@@ -604,10 +626,13 @@ export function Ejercicio() {
       )}
       {pregunta === 'borrar' && origen.tipo === 'existente' && aviso && (
         <Dialogo
-          titulo={`¿Borrar ${principalNombre}?`}
+          titulo={`¿Borrar ${guardado}?`}
           cuerpo={conAviso(
             loQueSePierde(aviso, huecoOculto),
-            avisoDeRutinaVacia(origen.rutina, origen.hueco.id),
+            conAviso(
+              avisoDeRutinaVacia(origen.rutina, origen.hueco.id) ?? undefined,
+              seCambiaSinGuardar,
+            ) ?? null,
           )}
           confirmar="Borrar"
           peligro
