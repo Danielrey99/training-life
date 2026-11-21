@@ -13,6 +13,7 @@
     "android": {
       "package": "com.danielrey.traininglife",
       "versionCode": 2,
+      "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#14161a",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
