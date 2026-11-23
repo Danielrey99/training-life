@@ -40,6 +40,7 @@ const TRAZOS = {
     </>
   ),
   quitar: <Path d="M6 6l12 12M18 6L6 18" />,
+  descargar: <Path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
   mas: <Path d="M12 5v14M5 12h14" />,
   menos: <Path d="M5 12h14" />,
   // El asa para arrastrar y cambiar el orden.

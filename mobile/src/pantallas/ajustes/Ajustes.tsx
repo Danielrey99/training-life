@@ -3,7 +3,9 @@
  * teléfono) y tus datos. Puerto de `web/src/paginas/ajustes/Ajustes.tsx`.
  *
  * En el teléfono no hay otra copia: *Exportar* crea el archivo y abre el menú de compartir
- * para guardarlo en Drive, mandarlo por correo o a WhatsApp. *Importar* carga uno y
+ * para guardarlo en Drive, mandarlo por correo o a WhatsApp, y el botón de la flecha, junto a
+ * él, lo guarda en la carpeta Descargas del teléfono, fuera de la app.
+ * *Importar* carga uno y
  * **sustituye todo**: antes, el diálogo dice qué se sustituye por qué, con lo que cuenta la
  * lógica sin escribir nada. *Borrar todos tus datos* deja la app vacía para empezar de cero.
  * Los ajustes no van en el archivo, y ni importar ni borrar los tocan.
@@ -11,7 +13,7 @@
 import Constants from 'expo-constants'
 import { Link, router } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, ToastAndroid, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { Boton } from '../../componentes/Boton'
@@ -20,7 +22,7 @@ import { Dialogo } from '../../componentes/Dialogo'
 import { Icono } from '../../componentes/Icono'
 import type { ComprobacionDeImportar, ResumenDeDatos } from '../../logica/tipos'
 import { api, ErrorDeApi, textoDelFallo } from '../../plataforma/api'
-import { compartirArchivo, elegirArchivo } from '../../plataforma/archivos'
+import { compartirArchivo, elegirArchivo, guardarEnDescargas } from '../../plataforma/archivos'
 import { useColores } from '../../tema'
 import { diaDe, fechaCompleta, hoy } from '../../utiles/fechas'
 import { enumerar } from '../../utiles/textos'
@@ -92,7 +94,10 @@ export function Ajustes() {
     }
   }
 
-  /** Crea el archivo y abre el menú de compartir. Si falla, el diálogo lo dice. */
+  /**
+   * Crea el archivo y abre el menú de compartir. Si falla leer los datos, el diálogo lo dice.
+   * Sin texto después (decisión del autor, 23-11-2026): el menú de Android ya dice si se mandó.
+   */
   async function exportar() {
     const datos = await api.exportarDatos()
     setPorExportar(null)
@@ -101,12 +106,26 @@ export function Ajustes() {
       await compartirArchivo(`training-life-${hoy()}.json`, JSON.stringify(datos, null, 2))
     } catch (error) {
       fallar(error)
-      return
     }
-    setHecho(
-      'Se ha creado el archivo con tus datos. Guárdalo donde puedas encontrarlo, como Drive o ' +
-        'tu correo, porque fuera del teléfono no hay otra copia.',
-    )
+  }
+
+  /**
+   * La flecha: guarda el archivo en Descargas, sin preguntar dónde, y lo dice con el aviso
+   * pequeño de Android, que se va solo (decisión del autor, 23-11-2026). En un Android que no
+   * lo permite (anterior al 10), abre el menú de compartir, como Exportar.
+   */
+  async function guardarEnElTelefono() {
+    const datos = await api.exportarDatos()
+    setPorExportar(null)
+    const nombre = `training-life-${hoy()}.json`
+    const texto = JSON.stringify(datos, null, 2)
+    try {
+      const guardado = await guardarEnDescargas(nombre, texto)
+      if (guardado) ToastAndroid.show('Guardado en Descargas', ToastAndroid.LONG)
+      else await compartirArchivo(nombre, texto)
+    } catch (error) {
+      fallar(error)
+    }
   }
 
   async function importar() {
@@ -225,6 +244,11 @@ export function Ajustes() {
           }
           confirmar="Exportar"
           alConfirmar={exportar}
+          junto={{
+            icono: 'descargar',
+            etiqueta: 'Guardar en el teléfono',
+            alPulsar: guardarEnElTelefono,
+          }}
           alCancelar={() => setPorExportar(null)}
         />
       )}

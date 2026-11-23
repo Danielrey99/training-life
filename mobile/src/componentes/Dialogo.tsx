@@ -10,8 +10,9 @@ import { useState } from 'react'
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 
 import { textoDelFallo } from '../logica/api'
-import { useColores } from '../tema'
+import { RADIO_PEQUENO, useColores } from '../tema'
 import { Boton } from './Boton'
+import { Icono, type NombreIcono } from './Icono'
 
 type Props = {
   titulo: string
@@ -30,6 +31,13 @@ type Props = {
        * apilados. «Activar y quitarlos», junto a «Activar y dejarlos».
        */
       otra?: { texto: string; alElegir: () => Promise<void> }
+      /**
+       * Un botón pequeño con icono a la derecha del de confirmar, del mismo verde: la misma
+       * acción por otro camino (el de la flecha de «¿Exportar tus datos?», que guarda el archivo
+       * en el teléfono). Con él, Cancelar va debajo. `etiqueta` es lo que lee el lector de
+       * pantalla, porque el botón no tiene texto.
+       */
+      junto?: { icono: NombreIcono; etiqueta: string; alPulsar: () => Promise<void> }
       soloAviso?: undefined
     }
   | {
@@ -40,6 +48,7 @@ type Props = {
       peligro?: undefined
       alConfirmar?: undefined
       otra?: undefined
+      junto?: undefined
     }
 )
 
@@ -52,6 +61,7 @@ export function Dialogo({
   // Solo falta en un aviso, que no lo usa.
   alConfirmar = async () => {},
   otra,
+  junto,
   alCancelar,
   soloAviso,
 }: Props) {
@@ -107,6 +117,33 @@ export function Dialogo({
             {soloAviso ? (
               <View style={estilos.botones}>
                 <Boton texto={soloAviso} alPulsar={alCancelar} variante="principal" estirar />
+              </View>
+            ) : junto ? (
+              <View style={estilos.apilados}>
+                <View style={estilos.botones}>
+                  <Boton
+                    texto={confirmar}
+                    alPulsar={() => void aceptar(alConfirmar)}
+                    variante="principal"
+                    desactivado={enCurso}
+                    estirar
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={junto.etiqueta}
+                    accessibilityState={{ disabled: enCurso }}
+                    disabled={enCurso}
+                    onPress={() => void aceptar(junto.alPulsar)}
+                    style={({ pressed }) => [
+                      estilos.conIcono,
+                      { backgroundColor: c.acento },
+                      (pressed || enCurso) && { opacity: 0.6 },
+                    ]}
+                  >
+                    <Icono nombre={junto.icono} color={c.sobreAcento} />
+                  </Pressable>
+                </View>
+                <Boton texto={cancelar} alPulsar={alCancelar} desactivado={enCurso} />
               </View>
             ) : otra ? (
               <View style={estilos.apilados}>
@@ -164,4 +201,12 @@ const estilos = StyleSheet.create({
   // 12 px entre los dos botones, como en la web.
   botones: { flexDirection: 'row', gap: 12, marginTop: 6 },
   apilados: { gap: 12, marginTop: 6 },
+  // Cuadrado y del alto del botón principal (52) al que acompaña.
+  conIcono: {
+    width: 52,
+    height: 52,
+    borderRadius: RADIO_PEQUENO,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 })
