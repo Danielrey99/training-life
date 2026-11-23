@@ -8,7 +8,7 @@ Es donde se va a usar la app de verdad, en el gimnasio: **solo Android**, repart
 
 - **Cada teléfono, sus datos.** Sin servidor, sin conexión y sin cuentas: los datos se guardan en el propio móvil (SQLite), así que funciona sin cobertura y cada persona que la instala tiene los suyos.
 - **La misma lógica que el backend, dentro de la app.** Qué toca cada día, recuperar y adelantar, el seguimiento del plan y el resumen se escriben en TypeScript, y los tests del backend sirven de especificación para no perder ningún caso.
-- **El archivo de exportación hace de puente**: lo que se apunta en la [web](../web) se exporta y se importa en el móvil, y sirve también de copia de seguridad o para cambiar de teléfono. En el móvil, exportar abre el menú de compartir de Android (Drive, correo, WhatsApp…), e importar, el selector de archivos; antes de sustituir nada, dice qué hay en el archivo y qué hay ahora. La copia automática de Android en la cuenta de Google está desactivada (`allowBackup: false`): podía devolver al reinstalar unos datos de hasta un día antes sin avisar, así que los datos solo salen del teléfono cuando se exportan.
+- **El archivo de exportación hace de puente**: lo que se apunta en la [web](../web) se exporta y se importa en el móvil, y sirve también de copia de seguridad o para cambiar de teléfono. En el móvil, exportar abre el menú de compartir de Android (Drive, correo, WhatsApp…), y el botón de la flecha, junto a él, lo guarda en la carpeta Descargas del teléfono sin preguntar dónde (con un módulo nativo propio, porque el selector de carpetas de Android no deja elegir Descargas desde Android 11); importar abre el selector de archivos; antes de sustituir nada, dice qué hay en el archivo y qué hay ahora. La copia automática de Android en la cuenta de Google está desactivada (`allowBackup: false`): podía devolver al reinstalar unos datos de hasta un día antes sin avisar, así que los datos solo salen del teléfono cuando se exportan.
 - **Las mismas pantallas que la web**: la app se diseñó en móvil primero, y los [bocetos](../docs/bocetos-movil-training-life.png) son la referencia.
 - **Los ejercicios predefinidos salen de [`shared/predefinidos.json`](../shared/predefinidos.json)**, la misma lista que usa el backend. Metro la ve gracias a `watchFolders` en `metro.config.js`.
 
@@ -30,6 +30,8 @@ mobile/
       rutas.ts      las rutas de la API, dentro del teléfono
       api.ts        los mismos métodos que el cliente de la web
     plataforma/     lo único que toca el teléfono: SQLite de Expo, el reloj, el arranque
+  modules/
+    descargas/      módulo nativo propio (Kotlin): guarda el archivo exportado en Descargas
   tests/            Jest en Node
 ```
 
