@@ -7,6 +7,9 @@
  * historial. Hoy no hay pasos detrás de la v1, así que migrar no hace nada; los tests ya
  * están para cuando los haya.
  *
+ * También la red de cada predefinido nuevo: al arrancar, `prepararBase` siembra la lista de
+ * ahora sobre la base congelada, y no puede tocar nada más que añadir los que faltan.
+ *
  * - `tests/fijos/base_v1.sql`: la sintética, siempre.
  * - `.claude/datos_reales/base_v1_real_2026_11_10.sql`: la real, solo en el equipo del autor
  *   (fuera de git); si falta, sus tests se saltan con un aviso.
@@ -14,6 +17,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 
 import type { Bd } from '../../src/logica/bd/bd'
+import { prepararBase } from '../../src/logica/bd/abrir'
 import {
   aplicarMigraciones,
   MigracionPeligrosa,
@@ -21,6 +25,7 @@ import {
   VERSION_ACTUAL,
   versionDeLaBase,
 } from '../../src/logica/bd/migraciones'
+import { predefinidos } from '../apoyo/baseNueva'
 import { ClienteDeTest, RelojDeTest, ZONA } from '../apoyo/cliente'
 import { rehacerIgual } from '../apoyo/rehacerIgual'
 import {
@@ -99,6 +104,39 @@ function ultimoDiaDe(mes: string): string {
   const [anio, numero] = mes.split('-').map(Number)
   const dia = new Date(Date.UTC(anio, numero, 0)).getUTCDate()
   return `${mes}-${String(dia).padStart(2, '0')}`
+}
+
+interface Predefinido {
+  id: number
+  nombre: string
+  grupo: string
+  tipo_registro: string
+  descripcion: string | null
+  oculto_desde: string | null
+  created_at: string
+  updated_at: string
+}
+
+function predefinidosDe(bd: Bd): Predefinido[] {
+  return bd.todas<Predefinido>(
+    'SELECT e.id, e.nombre, g.nombre AS grupo, e.tipo_registro, e.descripcion,' +
+      ' e.oculto_desde, e.created_at, e.updated_at' +
+      ' FROM ejercicios e JOIN grupos_musculares g ON g.id = e.grupo_muscular_id' +
+      ' WHERE e.es_predefinido = 1 ORDER BY e.id',
+  )
+}
+
+/** El instante del arranque de la app nueva: el `created_at` de los predefinidos que añade. */
+const AHORA_DEL_ARRANQUE = '2026-11-24T10:00:00.000Z'
+
+const esFilaDeEjercicios = (linea: string) => linea.startsWith('INSERT INTO ejercicios ')
+const esLaHuella = (linea: string) =>
+  linea.startsWith("INSERT INTO meta (clave, valor) VALUES ('predefinidos_huella', ")
+const SECUENCIA_DE_EJERCICIOS = "INSERT INTO sqlite_sequence (name, seq) VALUES ('ejercicios', "
+
+/** El primer número tras `VALUES (`: el id de una fila de ejercicios o la secuencia. */
+function primerValor(linea: string): number {
+  return Number(/ VALUES \((?:'ejercicios', )?(\d+)[,)]/.exec(linea)![1])
 }
 
 interface Congelada {
@@ -185,6 +223,88 @@ describe.each([
     expect(leer(cliente, '/datos/resumen')).toEqual(resumenAntes)
     // Mientras no cambie el formato del archivo, exportar da lo mismo antes y después.
     expect(exportado(cliente)).toEqual(exportadoAntes)
+  })
+
+  siHay(`poner_al_dia_los_predefinidos_solo_anade_los_que_faltan (${congelada.nombre})`, () => {
+    const { bd, sql } = cargar(congelada.ruta)
+    const lista = predefinidos()
+    const antes = predefinidosDe(bd)
+    const idsAntes = new Set(antes.map((p) => p.id))
+    // Los de todos los ejercicios, también los propios: los nuevos no pueden ser ninguno.
+    const idsDeEjerciciosAntes = new Set(
+      bd.todas<{ id: number }>('SELECT id FROM ejercicios').map((f) => f.id),
+    )
+    const exportadoAntes = exportado(clienteSobre(bd, congelada.hoy))
+    const resumenAntes = leer(clienteSobre(bd, congelada.hoy), '/datos/resumen')
+
+    expect(
+      prepararBase(bd, {
+        copiar: jest.fn(),
+        limpiarCopias: jest.fn(),
+        predefinidos: lista,
+        ahora: AHORA_DEL_ARRANQUE,
+      }),
+    ).toEqual({ tipo: 'lista' })
+
+    const despues = predefinidosDe(bd)
+    // Los que ya estaban, tal cual: mismo id, nombre, grupo, tipo, descripción y fechas.
+    expect(despues.filter((p) => idsAntes.has(p.id))).toEqual(antes)
+    // Están todos los de la lista, y ninguno más.
+    const sinId = ({ nombre, grupo, tipo_registro, descripcion }: Predefinido) =>
+      JSON.stringify([nombre, grupo, tipo_registro, descripcion])
+    expect(despues.map(sinId).sort()).toEqual(
+      lista.ejercicios
+        .map((e) => JSON.stringify([e.nombre, e.grupo, e.tipo_registro, e.descripcion]))
+        .sort(),
+    )
+    // Los nuevos son justo los de la lista que faltaban, recién creados y visibles.
+    const nuevos = despues.filter((p) => !idsAntes.has(p.id))
+    const nombresAntes = new Set(antes.map((p) => p.nombre))
+    expect(nuevos.map((p) => p.nombre).sort()).toEqual(
+      lista.ejercicios
+        .map((e) => e.nombre)
+        .filter((n) => !nombresAntes.has(n))
+        .sort(),
+    )
+    for (const nuevo of nuevos) {
+      expect(nuevo).toMatchObject({
+        oculto_desde: null,
+        created_at: AHORA_DEL_ARRANQUE,
+        updated_at: AHORA_DEL_ARRANQUE,
+      })
+    }
+
+    // El volcado es el de antes con las filas nuevas de ejercicios (tras las suyas, con ids
+    // detrás de la secuencia) y la huella nueva: nada más cambia, en ninguna tabla.
+    const lineasAntes = sql.split('\n')
+    const lineasDespues = volcar(bd).split('\n')
+    const filasNuevas = lineasDespues.filter(
+      (l) => esFilaDeEjercicios(l) && !idsDeEjerciciosAntes.has(primerValor(l)),
+    )
+    expect(filasNuevas.map(primerValor)).toEqual(nuevos.map((p) => p.id))
+    expect(lineasAntes.filter(esLaHuella)).toHaveLength(1)
+    const filasAntes = lineasAntes.filter(esFilaDeEjercicios).length
+    const ultimaDeEjercicios = lineasAntes.map(esFilaDeEjercicios).lastIndexOf(true)
+    const secuenciaAntes = primerValor(
+      lineasAntes.find((l) => l.startsWith(SECUENCIA_DE_EJERCICIOS))!,
+    )
+    expect(nuevos.every((p) => p.id > secuenciaAntes)).toBe(true)
+    const esperado = lineasAntes.flatMap((linea, i) => {
+      if (linea === `-- ejercicios: ${filasAntes} filas`) {
+        return [`-- ejercicios: ${filasAntes + nuevos.length} filas`]
+      }
+      if (esLaHuella(linea)) return lineasDespues.filter(esLaHuella)
+      if (linea.startsWith(SECUENCIA_DE_EJERCICIOS)) {
+        const seq = Math.max(secuenciaAntes, ...nuevos.map((p) => p.id))
+        return [`${SECUENCIA_DE_EJERCICIOS}${seq});`]
+      }
+      if (i === ultimaDeEjercicios) return [linea, ...filasNuevas]
+      return [linea]
+    })
+    expect(lineasDespues).toEqual(esperado)
+
+    expect(leer(clienteSobre(bd, congelada.hoy), '/datos/resumen')).toEqual(resumenAntes)
+    expect(exportado(clienteSobre(bd, congelada.hoy))).toEqual(exportadoAntes)
   })
 
   // El ensayo de una v2 que rehace tablas: con su mismo `CREATE` no cambia nada, así que
