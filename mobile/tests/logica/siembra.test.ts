@@ -220,7 +220,8 @@ test('un_ejercicio_nuevo_en_la_lista_se_inserta_como_predefinido', () => {
     created_at: LUEGO,
     updated_at: LUEGO,
   })
-  expect(ejercicios(bd)).toHaveLength(152)
+  // Los de la lista de siempre más el nuevo (sacado del JSON: crece con cada predefinido).
+  expect(ejercicios(bd)).toHaveLength(predefinidos().ejercicios.length + 1)
 })
 
 test('un_propio_que_se_llama_como_un_predefinido_nuevo_convive_y_no_se_toca', () => {

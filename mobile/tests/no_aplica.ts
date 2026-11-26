@@ -44,6 +44,10 @@ export const noAplica: Record<string, string> = {
     'Compara la base de Postgres con los modelos de SQLAlchemy. Lo sustituye esquema.test.ts (tablas, claves ajenas con su ON DELETE y restricciones frente a los modelos del backend).',
   la_cadena_de_migraciones_baja_hasta_el_principio_y_vuelve_a_subir_entera:
     'Recorre la cadena de Alembic hacia abajo y hacia arriba. El móvil solo sube, desde 0: lo sustituye migraciones.test.ts.',
+  no_se_baja_si_el_dragon_flag_se_usa_y_no_cambia_nada:
+    'Baja una migración de Alembic. El móvil no baja migraciones y siembra los predefinidos por la huella de la lista: lo cubre siembra.test.ts.',
+  un_propio_llamado_como_el_dragon_flag_no_impide_bajar_ni_subir_y_conviven:
+    'Alembic; el móvil siembra por la huella: lo cubre un_propio_que_se_llama_como_un_predefinido_nuevo_convive_y_no_se_toca (siembra.test.ts).',
   // test_programas.py
   listar_programas_hace_las_mismas_consultas_con_uno_que_con_cinco:
     'Cuenta las consultas SQL (consultas_de) para cazar el N+1 de SQLAlchemy. En el móvil no hay ORM que cargue relaciones a escondidas y SQLite corre en el mismo proceso.',
