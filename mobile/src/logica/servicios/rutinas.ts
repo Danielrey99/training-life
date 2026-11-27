@@ -7,9 +7,8 @@ import { conflicto, noEncontrado, noValido } from '../fallos'
 import { diaDeLaSemana, mayor, menor, PRIMERA, sumarDiasSinSalirse, ULTIMA } from '../reglas/dias'
 import { repartoDelOrden } from '../reglas/ediciones'
 import { validarObjetivo } from '../reglas/medidas'
-import { claveDeNombre } from '../reglas/nombres'
+import { claveDeNombre, nombreDeCopia } from '../reglas/nombres'
 import { ordenarPorNombre } from '../reglas/orden'
-import { esEspacio } from '../reglas/textos'
 import type { AvisoDeBorrarHueco, AvisoDeBorrarRutina, HuecoDeRutina, Rutina } from '../tipos'
 import type {
   AlternativaPedida,
@@ -260,20 +259,6 @@ export function actualizarRutina(ctx: Contexto, rutinaId: number, datos: Cambios
     ctx.bd.ejecutar('UPDATE rutina_slots SET orden = ? WHERE id = ?', orden, slotId)
   }
   return rutinaOut(ctx.bd, rutinaId)
-}
-
-/**
- * El nombre de la copia como lo pone Windows: «Push - copia», «Push - copia (2)»… Si no
- * cabe en 100 caracteres, se recorta el nombre y no el sufijo.
- */
-export function nombreDeCopia(nombre: string, ocupados: ReadonlySet<string>): string {
-  for (let numero = 1; ; numero++) {
-    const sufijo = numero === 1 ? ' - copia' : ` - copia (${numero})`
-    const letras = [...nombre].slice(0, 100 - sufijo.length)
-    while (letras.length > 0 && esEspacio(letras[letras.length - 1])) letras.pop()
-    const candidato = letras.join('') + sufijo
-    if (!ocupados.has(claveDeNombre(candidato))) return candidato
-  }
 }
 
 /**
