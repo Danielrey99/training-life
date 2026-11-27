@@ -81,7 +81,7 @@ web/
         ├── ajustes/      # los ajustes del dispositivo y tus datos (exportar, importar, borrar)
         ├── ejercicios/   # la pestaña de Ejercicios
         │   ├── Biblioteca.tsx           # la lista, con buscador, filtros y los ocultos plegados
-        │   ├── Ficha.tsx                # un ejercicio: progresión, notas, dónde se usa, ocultar y borrar
+        │   ├── Ficha.tsx                # un ejercicio: progresión, notas, dónde se usa, duplicar, ocultar y borrar
         │   ├── Formulario.tsx           # crear o editar un ejercicio
         │   ├── HojaDeGrupos.tsx         # la hoja del filtro por grupo muscular
         │   ├── tiposDeRegistro.ts       # las cuatro formas de apuntar un ejercicio, con su ayuda
@@ -242,6 +242,7 @@ La biblioteca (`/ejercicios`) junta los 153 ejercicios predefinidos y los propio
 - **La ficha** (`/ejercicios/12`) enseña la descripción, la progresión (la primera medida de su gráfica en la última sesión, como el peso más alto, y cuándo fue; lleva a la gráfica), las notas y las rutinas donde se usa: *Push · ejercicio 1*, si es el principal o una alternativa y en qué programas está la rutina (sin punto de color: fuera de un día, una rutina no lo lleva). Un apartado vacío sale igual, con su recuadro y una frase que dice qué pasa (*Aún no tienes notas de este ejercicio.*).
 - **Las notas se escriben en la propia ficha**, cada una con su lápiz y su ✕ y su propio *Guardar*, porque la ficha no tiene un modo editar general. Se puede anotar también un ejercicio predefinido o uno oculto: las notas son tuyas. Su fecha es la del día en que se escribieron en tu hora, no en la del servidor, que la guarda en UTC: si no, una nota de pasada la medianoche saldría del día anterior.
 - **Lo oculto va plegado**, como en Programas: los ejercicios ocultos al pie de la biblioteca, y en la ficha, las rutinas donde el ejercicio está oculto o que lo están ellas. Un ejercicio oculto se ve en solo lectura, con *Mostrar*. Los predefinidos no se pueden editar, ocultar ni borrar, y la ficha lo dice.
+- **Cualquier ejercicio se puede duplicar** desde su ficha, también un predefinido o uno oculto: *Duplicar ejercicio* abre el formulario de crear relleno (`/ejercicios/nuevo?de=12`, que sobrevive a una recarga) con el grupo, cómo se apunta, la descripción y un nombre libre, *Press banca - copia* o *- copia (2)*…, elegido entre todos los ejercicios, también los ocultos, con la misma comparación sin tildes ni mayúsculas que la API. Guarda con el `POST /ejercicios` de siempre, así que no hizo falta ningún endpoint: si el nombre choca, la API responde 409 y el aviso sale bajo el campo.
 - **Borrar cuenta lo que se pierde** con las cifras que da la API (*Se borrarán también sus series de 11 sesiones y tus 2 notas, y se quitará de las rutinas donde se usa, con sus alternativas donde es el principal*) y ofrece ocultarlo en su lugar.
 - **El formulario** (`/ejercicios/nuevo`, `/ejercicios/12/editar`) es el mismo para crear y para editar: nombre, grupo, cómo se apunta (peso y repeticiones, peso corporal, tiempo o cardio) y una descripción opcional. Cómo se apunta solo se elige al crearlo: decide qué medidas tienen sus series, y cambiarlo dejaría las ya apuntadas sin sentido. Si falta algo lo dice bajo el campo, antes de llamar a la API.
 
