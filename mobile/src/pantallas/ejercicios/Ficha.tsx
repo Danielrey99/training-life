@@ -1,11 +1,11 @@
 /**
  * X2 · La ficha de un ejercicio: descripción, cómo se apunta, progresión, tus notas y las
- * rutinas donde se usa. Desde aquí se edita (X3), se oculta, se muestra y se borra. Puerto de
- * `web/src/paginas/ejercicios/Ficha.tsx`.
+ * rutinas donde se usa. Desde aquí se edita (X3), se duplica, se oculta, se muestra y se
+ * borra. Puerto de `web/src/paginas/ejercicios/Ficha.tsx`.
  *
- * Un predefinido no se edita, oculta ni borra (es de todos), pero sus notas son tuyas. Uno
- * oculto es de solo lectura, con *Mostrar* y *Borrar*; sus notas sí se cambian, cada una con
- * su propio formulario. Un bloque vacío no desaparece: lo dice en su recuadro.
+ * Un predefinido no se edita, oculta ni borra (es de todos), pero sus notas son tuyas y se
+ * puede duplicar, para tener uno a tu manera. Uno oculto es de solo lectura, con *Duplicar*,
+ * *Mostrar* y *Borrar*; sus notas sí se cambian, cada una con su propio formulario. Un bloque vacío no desaparece: lo dice en su recuadro.
  *
  * Diferencias con la web: relee al volver de editarlo (aquí se queda montada debajo) y los
  * usos ocultos abiertos no van en la ruta. La gráfica de progresión está en la pestaña
@@ -380,35 +380,47 @@ export function Ficha() {
           )}
         </View>
 
-        {propio ? (
-          <View style={e.acciones}>
-            {oculto ? (
+        <View style={e.acciones}>
+          {/* Abre «Nuevo ejercicio» relleno; con push, para volver aquí sin crear nada. */}
+          <Boton
+            texto="Duplicar ejercicio"
+            variante="secundaria"
+            alPulsar={() =>
+              router.push({ pathname: '/ejercicios/nuevo', params: { de: String(id) } })
+            }
+            desactivado={ocupado}
+          />
+          {propio ? (
+            <>
+              {oculto ? (
+                <Boton
+                  texto="Mostrar ejercicio"
+                  variante="principal"
+                  alPulsar={() => setPregunta('mostrar')}
+                  desactivado={ocupado}
+                />
+              ) : (
+                <Boton
+                  texto="Ocultar ejercicio"
+                  variante="secundaria"
+                  alPulsar={() => setPregunta('ocultar')}
+                  desactivado={ocupado}
+                />
+              )}
               <Boton
-                texto="Mostrar ejercicio"
-                variante="principal"
-                alPulsar={() => setPregunta('mostrar')}
+                texto="Borrar ejercicio"
+                variante="peligro"
+                alPulsar={() => void preguntarBorrar()}
                 desactivado={ocupado}
               />
-            ) : (
-              <Boton
-                texto="Ocultar ejercicio"
-                variante="secundaria"
-                alPulsar={() => setPregunta('ocultar')}
-                desactivado={ocupado}
-              />
-            )}
-            <Boton
-              texto="Borrar ejercicio"
-              variante="peligro"
-              alPulsar={() => void preguntarBorrar()}
-              desactivado={ocupado}
-            />
-          </View>
-        ) : (
-          <TextoCentrado style={e.pie}>
-            Los predefinidos no se pueden editar, ocultar ni borrar.
-          </TextoCentrado>
-        )}
+            </>
+          ) : (
+            <TextoCentrado style={e.pie}>
+              Los predefinidos no se pueden editar, ocultar ni borrar. Para tener uno a tu manera,
+              duplícalo.
+            </TextoCentrado>
+          )}
+        </View>
       </Desplazable>
 
       {pregunta === 'ocultar' && (

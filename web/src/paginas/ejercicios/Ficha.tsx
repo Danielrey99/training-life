@@ -120,10 +120,11 @@ function loQueSePierde(aviso: AvisoDeBorrarEjercicio, oculto: boolean) {
 
 /**
  * X2 · La ficha de un ejercicio: descripción, progresión, tus notas y las rutinas
- * donde se usa. Desde aquí se edita (X3), se oculta, se muestra y se borra.
+ * donde se usa. Desde aquí se edita (X3), se duplica, se oculta, se muestra y se borra.
  *
- * Un predefinido no se edita, oculta ni borra (es de todos), pero sus notas son tuyas.
- * Uno oculto es de solo lectura, con *Mostrar* y *Borrar*; sus notas sí se cambian,
+ * Un predefinido no se edita, oculta ni borra (es de todos), pero sus notas son tuyas y se
+ * puede duplicar, para tener uno a tu manera. Uno oculto es de solo lectura, con
+ * *Duplicar*, *Mostrar* y *Borrar*; sus notas sí se cambian,
  * cada una con su propio formulario. Un bloque vacío no desaparece: lo dice en su recuadro.
  */
 export function Ficha() {
@@ -394,39 +395,55 @@ export function Ficha() {
         )}
       </section>
 
-      {propio ? (
-        <div className="detalle-acciones">
-          {oculto ? (
+      <div className="detalle-acciones">
+        {/* Abre «Nuevo ejercicio» relleno; sin replace, para volver aquí sin crear nada. */}
+        <button
+          type="button"
+          className="boton boton-texto"
+          onClick={() => navegar(`/ejercicios/nuevo?de=${id}`)}
+          disabled={ocupado}
+        >
+          Duplicar ejercicio
+        </button>
+        {propio && (
+          <>
+            {oculto ? (
+              <button
+                type="button"
+                className="boton boton-principal"
+                onClick={() => setPregunta('mostrar')}
+                disabled={ocupado}
+              >
+                Mostrar ejercicio
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="boton boton-texto"
+                onClick={() => setPregunta('ocultar')}
+                disabled={ocupado}
+              >
+                Ocultar ejercicio
+              </button>
+            )}
             <button
               type="button"
-              className="boton boton-principal"
-              onClick={() => setPregunta('mostrar')}
+              className="boton boton-texto peligro"
+              onClick={() => void preguntarBorrar()}
               disabled={ocupado}
             >
-              Mostrar ejercicio
+              Borrar ejercicio
             </button>
-          ) : (
-            <button
-              type="button"
-              className="boton boton-texto"
-              onClick={() => setPregunta('ocultar')}
-              disabled={ocupado}
-            >
-              Ocultar ejercicio
-            </button>
-          )}
-          <button
-            type="button"
-            className="boton boton-texto peligro"
-            onClick={() => void preguntarBorrar()}
-            disabled={ocupado}
-          >
-            Borrar ejercicio
-          </button>
-        </div>
-      ) : (
-        <p className="programas-pie">Los predefinidos no se pueden editar, ocultar ni borrar.</p>
-      )}
+          </>
+        )}
+        {/* Dentro del pie, a 12 px del botón como un botón más. */}
+        {!propio && (
+          <p className="programas-pie">
+            Los predefinidos no se pueden editar, ocultar ni borrar. Para tener uno a tu manera,
+            duplícalo.
+          </p>
+        )}
+      </div>
 
       {pregunta === 'ocultar' && (
         <Dialogo

@@ -8,6 +8,12 @@
  * Nada se guarda hasta pulsar *Guardar*. Un predefinido o uno oculto no se editan: si se llega
  * a su ruta, se vuelve a la ficha, que explica por qué.
  *
+ * *Duplicar ejercicio* (en la ficha) abre el de crear con `de`: viene relleno con el grupo, el
+ * tipo y la descripción de ese ejercicio, y como nombre «… - copia» (o «- copia (2)»… si ya
+ * existe), como al duplicar una rutina. Se puede duplicar cualquiera, también un predefinido o
+ * uno oculto, porque la copia es un ejercicio nuevo y tuyo que solo copia sus textos: ni notas,
+ * ni series, ni rutinas.
+ *
  * Diferencia con la web: el grupo se elige en una hoja (aquí no hay `<select>`).
  */
 import { router, useLocalSearchParams } from 'expo-router'
@@ -21,6 +27,7 @@ import { Desplazable } from '../../componentes/Desplazable'
 import { FalloAlCargar } from '../../componentes/FalloAlCargar'
 import { Icono } from '../../componentes/Icono'
 import { esDelCampo, textoDelFallo } from '../../logica/api'
+import { claveDeNombre, nombreDeCopia } from '../../logica/reglas/nombres'
 import type { GrupoMuscular, TipoRegistro } from '../../logica/tipos'
 import { api } from '../../plataforma/api'
 import { RADIO, RADIO_PEQUENO, useColores, type Colores } from '../../tema'
@@ -29,18 +36,40 @@ import { TIPOS } from './tiposDeRegistro'
 
 type Falta = { nombre?: string; grupo?: string }
 
-/** A la ficha o a la biblioteca, de donde se vino. */
+/** A la ficha (la del que se edita o la del que se duplica) o a la biblioteca, de donde se vino. */
 function volver(id: number | null) {
   if (router.canGoBack()) router.back()
   else if (id === null) router.replace('/ejercicios')
   else router.replace({ pathname: '/ejercicios/[id]', params: { id: String(id) } })
 }
 
+/** El id de `de`, o null si no es un entero positivo (entonces el formulario sale vacío). */
+function idDeOrigen(valor: string | undefined): number | null {
+  if (valor === undefined || !/^[1-9][0-9]*$/.test(valor)) return null
+  return Number(valor)
+}
+
+/**
+ * El ejercicio que se duplica, con el nombre de su copia ya puesto: el primero libre entre
+ * todos los ejercicios, también los ocultos, que la lógica también compara.
+ */
+async function copiaDe(origenId: number) {
+  const [origen, visibles, ocultos] = await Promise.all([
+    api.ejercicio(origenId),
+    api.ejercicios(),
+    api.ejercicios({ ocultos: true }),
+  ])
+  const ocupados = new Set([...visibles, ...ocultos].map((uno) => claveDeNombre(uno.nombre)))
+  return { ...origen, nombre: nombreDeCopia(origen.nombre, ocupados) }
+}
+
 export function Formulario() {
   const c = useColores()
   const e = useEstilos(c)
-  const { id: idDeLaRuta } = useLocalSearchParams<{ id?: string }>()
+  const { id: idDeLaRuta, de: deLaRuta } = useLocalSearchParams<{ id?: string; de?: string }>()
   const id = idDeLaRuta === undefined ? null : Number(idDeLaRuta)
+  // El ejercicio que se duplica: solo al crear.
+  const de = id === null ? idDeOrigen(deLaRuta) : null
   const [grupos, setGrupos] = useState<GrupoMuscular[] | null>(null)
   const [nombre, setNombre] = useState('')
   const [grupo, setGrupo] = useState<number | null>(null)
@@ -55,8 +84,12 @@ export function Formulario() {
 
   useEffect(() => {
     let vigente = true
-    Promise.all([api.gruposMusculares(), id === null ? null : api.ejercicio(id)])
-      .then(([todos, ejercicio]) => {
+    Promise.all([
+      api.gruposMusculares(),
+      id === null ? null : api.ejercicio(id),
+      de === null ? null : copiaDe(de),
+    ])
+      .then(([todos, ejercicio, copia]) => {
         if (!vigente) return
         if (ejercicio && (ejercicio.es_predefinido || ejercicio.oculto_desde !== null)) {
           router.replace({ pathname: '/ejercicios/[id]', params: { id: String(ejercicio.id) } })
@@ -68,6 +101,14 @@ export function Formulario() {
           setDescripcion(ejercicio.descripcion ?? '')
           setTipo(ejercicio.tipo_registro)
         }
+        // La redirección de arriba es solo para editar: el origen de una copia puede ser un
+        // predefinido o uno oculto.
+        if (copia) {
+          setNombre(copia.nombre)
+          setGrupo(copia.grupo_muscular_id)
+          setDescripcion(copia.descripcion ?? '')
+          setTipo(copia.tipo_registro)
+        }
         setGrupos(todos.sort((uno, otro) => uno.nombre.localeCompare(otro.nombre, 'es')))
         setError(null)
       })
@@ -78,7 +119,7 @@ export function Formulario() {
       vigente = false
     }
     // `lectura` solo sirve para que Reintentar vuelva a pedirlo.
-  }, [id, lectura])
+  }, [id, de, lectura])
 
   /** Lo que falta, con un mensaje legible: mejor que el 422 de la lógica. */
   function queFalta(): Falta {
@@ -107,7 +148,7 @@ export function Formulario() {
         router.replace({ pathname: '/ejercicios/[id]', params: { id: String(creado.id) } })
       } else {
         await api.actualizarEjercicio(id, datos)
-        volver(id)
+        volver(id ?? de)
       }
     } catch (problema) {
       // El nombre de otro ejercicio: bajo su campo, que es lo que hay que cambiar.
@@ -125,7 +166,7 @@ export function Formulario() {
   if (error) {
     return (
       <SafeAreaView edges={['top']} style={e.pantalla}>
-        <Cabecera titulo={titulo} alVolver={() => volver(id)} />
+        <Cabecera titulo={titulo} alVolver={() => volver(id ?? de)} />
         <FalloAlCargar fallo={error} alReintentar={() => setLectura((n) => n + 1)} />
       </SafeAreaView>
     )
@@ -144,7 +185,7 @@ export function Formulario() {
     <SafeAreaView edges={['top']} style={e.pantalla}>
       <Cabecera
         titulo={titulo}
-        alVolver={() => volver(id)}
+        alVolver={() => volver(id ?? de)}
         derecha={{ texto: 'Guardar', alPulsar: () => void guardar(), desactivado: guardando }}
       />
 
