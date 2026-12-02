@@ -324,6 +324,7 @@ const LLAMADAS: Record<keyof Api, [Llamada, 'bien' | 404]> = {
   ],
   terminarEntrenamiento: [(api) => api.terminarEntrenamiento(NO_EXISTE), 404],
   borrarEntrenamiento: [(api) => api.borrarEntrenamiento(NO_EXISTE), 404],
+  borrarSesionVacia: [(api) => api.borrarSesionVacia(NO_EXISTE), 404],
   crearSerie: [(api) => api.crearSerie(NO_EXISTE, SERIE), 404],
   actualizarSerie: [(api) => api.actualizarSerie(NO_EXISTE, NO_EXISTE, SERIE), 404],
   borrarSerie: [(api) => api.borrarSerie(NO_EXISTE, NO_EXISTE), 404],
@@ -409,6 +410,20 @@ function conHistorial() {
   dejar_planificado(cliente, '2026-09-25', push)
   return { cliente, api, bd, press, push, sesiones }
 }
+
+test('borrar_una_sesion_vacia_manda_si_vacia_y_no_borra_una_con_series', async () => {
+  // Sin `si_vacia` en la consulta, la sesión con series se borraría entera en vez de dar 409.
+  const { api, sesiones } = conHistorial()
+
+  const fallo = await api.borrarSesionVacia(sesiones['2026-09-14']).then(
+    () => null,
+    (e: unknown) => e,
+  )
+
+  expect(fallo).toBeInstanceOf(ErrorDeApi)
+  expect((fallo as ErrorDeApi).estado).toBe(409)
+  expect((await api.entrenamiento(sesiones['2026-09-14'])).series).toHaveLength(1)
+})
 
 test('los_filtros_de_ocultos_llegan_con_su_nombre', async () => {
   const { cliente, api, bd } = conHistorial()

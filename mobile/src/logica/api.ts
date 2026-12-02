@@ -245,6 +245,12 @@ export function crearApi(ctx: Contexto) {
       peticion<Entrenamiento>(`/entrenamientos/${id}/terminar`, conCuerpo('POST')),
     /** *Cancelar sesión*: se lleva la sesión y sus series, como si no se hubiera empezado. */
     borrarEntrenamiento: (id: number) => peticion<void>(`/entrenamientos/${id}`, BORRAR),
+    /**
+     * Salir de la sesión de un día pasado sin apuntar nada: la borra solo si sigue sin
+     * series (si no, 409), para no perder una que se estuviera guardando.
+     */
+    borrarSesionVacia: (id: number) =>
+      peticion<void>(`/entrenamientos/${id}?si_vacia=true`, BORRAR),
 
     crearSerie: (entrenamientoId: number, datos: NuevaSerie) =>
       peticion<Serie>(`/entrenamientos/${entrenamientoId}/series`, conCuerpo('POST', datos)),

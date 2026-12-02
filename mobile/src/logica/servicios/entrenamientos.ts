@@ -32,6 +32,7 @@ import {
 import {
   cuenta,
   enCurso,
+  esDescartable,
   estaCancelada,
   intercambiar,
   plazo,
@@ -139,15 +140,16 @@ function validarFechaNoFutura(ctx: Contexto, fecha: string): void {
 
 /**
  * Una sesión por día como mucho. Si la que ocupa el día está cancelada, se borra y el día
- * queda libre. `moviendo`: se está cambiando la fecha de un día del historial, y el aviso
- * va marcado como de la fecha.
+ * queda libre, y devuelve su nota (o `null`) para que pase a la sesión que ocupa su fecha:
+ * la cancelada con nota se conservó a propósito y no se ve en el calendario. `moviendo`: se
+ * está cambiando la fecha de un día del historial, y el aviso va marcado como de la fecha.
  */
-function validarDiaLibre(ctx: Contexto, fecha: string, moviendo = false): void {
+function validarDiaLibre(ctx: Contexto, fecha: string, moviendo = false): string | null {
   const otra = ctx.bd.una<FilaEntrenamiento>('SELECT * FROM entrenamientos WHERE fecha = ?', fecha)
-  if (otra === undefined) return
+  if (otra === undefined) return null
   if (estaCancelada(ctx, otra)) {
     ctx.bd.ejecutar('DELETE FROM entrenamientos WHERE id = ?', otra.id)
-    return
+    return otra.notas
   }
   const otraEnCurso = enCurso(ctx, otra)
   const detalle: Record<string, unknown> = { entrenamiento_id: otra.id, en_curso: otraEnCurso }
@@ -238,7 +240,8 @@ function validarIntercambio(ctx: Contexto, datos: EntrenamientoNuevo): void {
 
 /**
  * Un día del plan lo cuenta una sesión como mucho. Si ya lo cuenta otra, 409 con su id; si
- * lo retiene una que no lo cuenta, lo suelta (la cancelada se borra).
+ * lo retiene una que no lo cuenta, lo suelta (la descartable se borra; la cancelada con nota
+ * se queda en el historial sin contar para ningún día).
  */
 function dejarSitioEn(ctx: Contexto, dia: DiaPlan): void {
   const otra = ctx.bd.una<FilaEntrenamiento>(
@@ -254,7 +257,7 @@ function dejarSitioEn(ctx: Contexto, dia: DiaPlan): void {
       entrenamiento_id: otra.id,
     })
   }
-  if (estaCancelada(ctx, otra)) {
+  if (esDescartable(ctx, otra)) {
     ctx.bd.ejecutar('DELETE FROM entrenamientos WHERE id = ?', otra.id)
   } else {
     ctx.bd.ejecutar('UPDATE entrenamientos SET cubre_fecha = NULL WHERE id = ?', otra.id)
@@ -321,14 +324,15 @@ export function crearEntrenamiento(ctx: Contexto, datos: EntrenamientoNuevo): En
   obtenerRutinaVisible(ctx, datos.rutina_id)
   // Primero lo que es un error de la petición (422); después lo que choca con otras
   // sesiones, que puede borrar las canceladas.
+  let heredada: string | null = null
   if (datos.intercambiar_con !== null) {
     validarIntercambio(ctx, datos)
     // Antes de tocar el plan: si hoy ya hay sesión, el plan se queda como está.
-    validarDiaLibre(ctx, datos.fecha)
+    heredada = validarDiaLibre(ctx, datos.fecha)
     intercambiar(ctx, datos.fecha, datos.intercambiar_con)
   }
   const dia = datos.cubre_fecha !== null ? validarCubreFecha(ctx, datos) : null
-  validarDiaLibre(ctx, datos.fecha)
+  heredada = validarDiaLibre(ctx, datos.fecha) ?? heredada
   if (dia !== null) dejarSitioEn(ctx, dia)
   const ahora = ctx.reloj.ahora()
   const { ultimoId } = ctx.bd.ejecutar(
@@ -337,7 +341,8 @@ export function crearEntrenamiento(ctx: Contexto, datos: EntrenamientoNuevo): En
     datos.rutina_id,
     datos.fecha,
     datos.cubre_fecha,
-    datos.notas,
+    // La nota de la cancelada que ocupaba el día, si la nueva no trae la suya.
+    datos.notas ?? heredada,
     ahora,
     ahora,
   )
@@ -532,12 +537,13 @@ export function actualizarEntrenamiento(
   if (mueve) validarFechaNueva(ctx, entrenamiento, datos.fecha)
   let cambios: [FilaSerie[], SerieDelDiaPedida[], SerieDelDiaPedida[]] | null = null
   if (datos.series !== null) cambios = validarSeriesDelDia(ctx, entrenamiento, datos.series)
-  // Lo último: puede borrar una sesión cancelada que ocupe el día nuevo.
-  if (mueve) validarDiaLibre(ctx, datos.fecha, true)
+  // Lo último: puede borrar una sesión cancelada que ocupe el día nuevo (y su nota pasa a
+  // esta, si esta no trae la suya).
+  const heredada = mueve ? validarDiaLibre(ctx, datos.fecha, true) : null
   ctx.bd.ejecutar(
     'UPDATE entrenamientos SET fecha = ?, notas = ? WHERE id = ?',
     datos.fecha,
-    datos.notas,
+    datos.notas ?? heredada,
     entrenamientoId,
   )
   if (cambios !== null) {
@@ -562,9 +568,25 @@ export function terminarEntrenamiento(ctx: Contexto, entrenamientoId: number): E
   return entrenamientoOut(ctx, entrenamientoId)
 }
 
-/** Con todas sus series, en cascada. Sin `modo`: nada depende de una sesión. */
-export function borrarEntrenamiento(ctx: Contexto, entrenamientoId: number): void {
-  obtenerEntrenamiento(ctx, entrenamientoId)
+/**
+ * Con todas sus series, en cascada. Sin `modo`: nada depende de una sesión.
+ *
+ * Con `siVacia`, solo si no tiene ninguna serie ni nota: es lo que usa salir de la sesión de
+ * un día pasado sin apuntar nada. Si al salir aún se estaba guardando una serie o una nota, el
+ * 409 la protege. Con nota, quien sale pregunta antes, y su *Borrar* va sin `siVacia`.
+ */
+export function borrarEntrenamiento(ctx: Contexto, entrenamientoId: number, siVacia = false): void {
+  const sesion = obtenerEntrenamiento(ctx, entrenamientoId)
+  if (
+    siVacia &&
+    ctx.bd.una('SELECT 1 FROM series WHERE entrenamiento_id = ? LIMIT 1', entrenamientoId) !==
+      undefined
+  ) {
+    throw conflicto('Esta sesión ya tiene series apuntadas, así que no se ha borrado.')
+  }
+  if (siVacia && sesion.notas !== null) {
+    throw conflicto('Esta sesión tiene una nota, así que no se ha borrado.')
+  }
   ctx.bd.ejecutar('DELETE FROM entrenamientos WHERE id = ?', entrenamientoId)
 }
 

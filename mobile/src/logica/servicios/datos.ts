@@ -29,7 +29,7 @@ import {
   type FilaSerie,
   type FilaSlot,
 } from './salidas'
-import { plazo, type FilaEntrenamiento } from './seguimiento'
+import { borrarDescartables, descartableSql, plazo, type FilaEntrenamiento } from './seguimiento'
 
 /** Más no ayudan a arreglar nada y alargan la respuesta. */
 export const MAXIMO_DE_ERRORES = 20
@@ -87,7 +87,12 @@ export function exportar(ctx: Contexto): ArchivoDeDatos {
     created_at: string
     updated_at: string
   }>('excepciones_del_plan')
-  const sesiones = todas<FilaEntrenamiento>('entrenamientos')
+  // Sin las descartables (canceladas sin nota): no queda nada de ellas.
+  const descartable = descartableSql(ctx)
+  const sesiones = bd.todas<FilaEntrenamiento>(
+    `SELECT * FROM entrenamientos WHERE NOT (${descartable.sql}) ORDER BY id`,
+    ...descartable.params,
+  )
   const series = todas<FilaSerie>('series')
   const grupos = new Map(
     bd
@@ -822,5 +827,8 @@ export function importarDatos(
   }
   borrarTodo(ctx)
   cargar(ctx, datos, mapas)
+  // Las descartables del archivo (canceladas sin nota, de antes de que la app dejara de
+  // guardarlas) no se quedan.
+  borrarDescartables(ctx)
   return resumirActual(ctx)
 }

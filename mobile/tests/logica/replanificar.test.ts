@@ -309,6 +309,26 @@ test('una_sesion_cancelada_ni_se_mueve_ni_estorba', () => {
   expect(cliente.get(`/entrenamientos/${cancelada}`).status_code).toBe(404)
 })
 
+test('una_sesion_cancelada_con_nota_que_retenia_el_destino_lo_suelta_y_se_queda', () => {
+  // Como la anterior, pero con nota: no se borra, solo suelta el sábado.
+  const adelantada = leg_adelantado()
+  const cancelada = sesion(cliente, LUNES_14, ppl.Leg).json().id
+  entorno.bd.ejecutar(
+    'UPDATE entrenamientos SET cubre_fecha = ?, notas = ? WHERE id = ?',
+    SABADO_19,
+    'Me dolía el hombro',
+    cancelada,
+  )
+  expect(planificar(cliente, SABADO_19, ppl.Leg).status_code).toBe(200)
+
+  const respuesta = planificar(cliente, VIERNES_18, null)
+
+  expect(respuesta.status_code).toBe(200)
+  expect(cubre(cliente, adelantada)).toBe(SABADO_19)
+  const conservada = cliente.get(`/entrenamientos/${cancelada}`).json()
+  expect([conservada.cubre_fecha, conservada.notas]).toEqual([null, 'Me dolía el hombro'])
+})
+
 test('una_sesion_de_otra_rutina_que_retenia_el_destino_lo_suelta_y_se_queda', () => {
   // El Push hecho el lunes dice contar el sábado, pero el sábado es de Leg: no lo cuenta,
   // solo lo retiene. Cuando el Leg adelantado tiene que irse al sábado, el Push lo suelta (se

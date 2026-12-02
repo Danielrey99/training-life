@@ -264,6 +264,29 @@ test('una_sesion_cancelada_suelta_su_dia_y_se_borra', () => {
   expect(cliente.get(`/entrenamientos/${cancelada}`).status_code).toBe(404)
 })
 
+test('una_sesion_cancelada_con_nota_suelta_su_dia_y_se_queda', () => {
+  // Con nota no se tira sola: recuperar el lunes desde otro día le quita el día que retenía
+  // y la deja en el historial, con su nota, sin contar para nada.
+  const { cliente, ppl } = semana()
+  const cancelada = cliente
+    .post('/entrenamientos', {
+      json: {
+        fecha: MARTES_15,
+        rutina_id: ppl.Push,
+        cubre_fecha: LUNES_14,
+        notas: 'Me dolía el hombro',
+      },
+    })
+    .json().id
+
+  const respuesta = sesion(cliente, HOY, ppl.Push, LUNES_14)
+
+  esperar_estado(respuesta, 201)
+  expect(respuesta.json().notas).toBeNull()
+  const conservada = cliente.get(`/entrenamientos/${cancelada}`).json()
+  expect([conservada.cubre_fecha, conservada.notas]).toEqual([null, 'Me dolía el hombro'])
+})
+
 test('una_sesion_de_otra_rutina_suelta_el_dia_pero_se_queda_en_el_historial', () => {
   // Una sesión que retiene un día cuyo plan ya es otra rutina no lo cuenta. Se monta
   // directamente en la base: con la API, el plan de un día pasado ya no cambia.

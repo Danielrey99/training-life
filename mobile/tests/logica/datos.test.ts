@@ -579,7 +579,7 @@ test('exportar_sin_datos_da_el_formato_con_las_listas_vacias', () => {
 
 // --- 2. Exportar con datos ---------------------------------------------------
 
-test('se_exporta_lo_oculto_lo_cancelado_y_lo_cerrado', () => {
+test('se_exporta_lo_oculto_y_lo_cerrado_pero_no_lo_cancelado', () => {
   const e = datos()
   const archivo = exportado(e.cliente)
 
@@ -619,13 +619,47 @@ test('se_exporta_lo_oculto_lo_cancelado_y_lo_cerrado', () => {
   const sesiones: Record<string, any> = Object.fromEntries(
     archivo.entrenamientos.map((s: any) => [s.fecha, s]),
   )
-  expect(sesiones['2026-09-10'].series).toEqual([])
-  expect(instante(sesiones['2026-09-10'].terminada_en)).toBe(
+  // La del 10 (terminada sin series) está en la base y no viaja en el archivo.
+  expect(sesiones).not.toHaveProperty('2026-09-10')
+  expect(instante(sesiones['2026-09-07'].terminada_en)).toBe(
     instante('2026-09-07T18:30:12.345678+00:00'),
   )
   expect(sesiones[HOY].terminada_en).toBeNull()
-  expect(archivo.entrenamientos).toHaveLength(5)
+  expect(archivo.entrenamientos).toHaveLength(4)
 })
+
+test('el_archivo_no_lleva_las_canceladas_pero_si_la_vacia_en_curso_de_hoy', () => {
+  // Una sesión sin series que ya no está en curso no viaja en el archivo (la de un día
+  // pasado, abierta o terminada); la de hoy, vacía y en curso, sí: se acaba de empezar. La que
+  // tiene series, siempre.
+  const { cliente, reloj } = crearCliente()
+  reloj.fijar(HOY)
+  const ejercicio_id = crear_ejercicio(cliente, grupo_muscular_id(cliente))
+  const rutina_id = cliente.post('/rutinas', { json: { nombre: 'Push' } }).json().id
+
+  const empezar = (fecha: string): number => {
+    const respuesta = entrenar(cliente, fecha, rutina_id)
+    expect(respuesta.status_code).toBe(201)
+    return respuesta.json().id
+  }
+
+  empezar(_dias_antes(HOY, 1))
+  const terminada = empezar(_dias_antes(HOY, 2))
+  expect(cliente.post(`/entrenamientos/${terminada}/terminar`).status_code).toBe(200)
+  const con_series = empezar(_dias_antes(HOY, 3))
+  expect(serie_en(cliente, con_series, ejercicio_id).status_code).toBe(201)
+  empezar(HOY)
+
+  const fechas = exportado(cliente).entrenamientos.map((s: any) => s.fecha)
+
+  expect(fechas).toEqual([_dias_antes(HOY, 3), HOY])
+})
+
+/** El día de `iso` retrasado `dias` (el `timedelta` de Python). */
+function _dias_antes(iso: string, dias: number): string {
+  const [anio, mes, dia] = iso.split('-').map(Number)
+  return new Date(Date.UTC(anio, mes - 1, dia - dias)).toISOString().slice(0, 10)
+}
 
 test('las_marcas_de_tiempo_se_exportan_exactas_y_con_zona', () => {
   const { cliente } = datos()
@@ -987,6 +1021,85 @@ test('importar_un_archivo_vacio_lo_deja_todo_vacio', () => {
   expect(_nada(bd)).toBe(true)
 })
 
+function _fechas_de_las_sesiones(cliente: Cliente): string[] {
+  return cliente
+    .get('/entrenamientos')
+    .json()
+    .map((s: any) => s.fecha)
+    .sort()
+}
+
+test('importar_descarta_las_sesiones_canceladas_del_archivo', () => {
+  // Un archivo de antes de que la app dejara de guardarlas puede traer sesiones sin series que
+  // ya no están en curso, sin terminar o terminadas: se importa (200) y no se quedan; lo que
+  // cuenta el resumen no cambia, porque ya solo contaba las que tienen series.
+  const { cliente } = datos()
+  const archivo = exportado(cliente)
+  _sesion_sin_series(archivo, '2026-09-12', false)
+  _sesion_sin_series(archivo, '2026-09-13', true)
+
+  const respuesta = importar(cliente, archivo)
+
+  expect(respuesta.status_code).toBe(200)
+  expect(respuesta.json().sesiones).toBe(4)
+  expect(_fechas_de_las_sesiones(cliente)).toEqual(['2026-09-07', '2026-09-09', '2026-09-11', HOY])
+})
+
+test('una_sesion_cancelada_con_nota_va_y_vuelve_en_el_archivo', () => {
+  // Sin series pero con nota no es descartable: se importa, se exporta y vuelve a importarse
+  // con su nota. Como no tiene series, no cuenta entre las sesiones del resumen, ni al
+  // comprobar ni al importar.
+  const { cliente } = datos()
+  const archivo = exportado(cliente)
+  _sesion_sin_series(archivo, '2026-09-12').notas = 'Me dolía el hombro'
+
+  const comprobado = importar(cliente, archivo, { comprobar: true })
+  expect(comprobado.status_code).toBe(200)
+  expect(comprobado.json().archivo.sesiones).toBe(4)
+
+  const respuesta = importar(cliente, archivo)
+  expect(respuesta.status_code).toBe(200)
+  expect(respuesta.json().sesiones).toBe(4)
+
+  const otra_vez = exportado(cliente)
+  expect(_sesion(otra_vez, '2026-09-12').notas).toBe('Me dolía el hombro')
+  expect(_sesion(otra_vez, '2026-09-12').series).toEqual([])
+  expect(importar(cliente, otra_vez).status_code).toBe(200)
+  expect(_fechas_de_las_sesiones(cliente)).toContain('2026-09-12')
+  expect(_sesion(exportado(cliente), '2026-09-12').notas).toBe('Me dolía el hombro')
+})
+
+test('importar_conserva_la_sesion_vacia_de_hoy_en_curso', () => {
+  const { cliente } = datos()
+  const archivo = exportado(cliente)
+  _sesion(archivo, HOY).series = []
+
+  const respuesta = importar(cliente, archivo)
+
+  expect(respuesta.status_code).toBe(200)
+  const hoy = cliente
+    .get('/entrenamientos')
+    .json()
+    .find((s: any) => s.fecha === HOY)
+  expect([hoy.series, hoy.en_curso]).toEqual([[], true])
+})
+
+test('importar_no_borra_las_sesiones_que_si_tienen_series', () => {
+  // Regresión de un fallo posible: sin cargar las series antes de borrar las canceladas, la
+  // consulta no vería ninguna serie recién cargada y se borraría toda sesión importada.
+  const { cliente, bd } = datos()
+  const archivo = exportado(cliente)
+  const series = archivo.entrenamientos.reduce((n: number, s: any) => n + s.series.length, 0)
+  expect(series).toBeGreaterThan(0)
+
+  const respuesta = importar(cliente, archivo)
+
+  expect(respuesta.status_code).toBe(200)
+  expect(_fechas_de_las_sesiones(cliente)).toHaveLength(archivo.entrenamientos.length)
+  expect(archivo.entrenamientos).toHaveLength(4)
+  expect(contar(bd, 'series')).toBe(series)
+})
+
 // --- Campos que el formato no conoce -----------------------------------------
 //
 // Ningún modelo del formato lleva `extra="forbid"`: lo que sobre en un archivo no impide
@@ -1102,8 +1215,25 @@ const _dia_de_una_rutina_que_no_esta: Estropear = (a) => {
 const _excepcion_de_una_rutina_que_no_esta: Estropear = (a) => {
   a.excepciones[0].rutina_id = 999_999
 }
+/**
+ * Mete en el archivo una sesión de Pull sin series (de una copia de la del 11). El escenario ya
+ * no exporta una así (se descarta), pero un archivo viejo, o escrito a mano, puede traerla: es
+ * lo que estos casos necesitan para estropearla o importarla.
+ */
+function _sesion_sin_series(a: any, fecha: string, terminada = true): any {
+  const sesion = clonar(_sesion(a, '2026-09-11'))
+  Object.assign(sesion, { fecha, cubre_fecha: null, notas: null, series: [] })
+  if (!terminada) sesion.terminada_en = null
+  a.entrenamientos.splice(a.entrenamientos.indexOf(_sesion(a, '2026-09-11')), 0, sesion)
+  return sesion
+}
+
+function _con_una_sesion_sin_series_el_10(a: any): any {
+  return _sesion_sin_series(a, '2026-09-10')
+}
+
 const _sesion_de_una_rutina_que_no_esta: Estropear = (a) => {
-  _sesion(a, '2026-09-10').rutina_id = 999_999
+  _con_una_sesion_sin_series_el_10(a).rutina_id = 999_999
 }
 const _serie_de_un_ejercicio_que_no_esta: Estropear = (a) => {
   _sesion(a, '2026-09-09').series[0].ejercicio_id = 999_999
@@ -1126,6 +1256,7 @@ const _grupo_que_no_existe: Estropear = (a) => {
   a.ejercicios[0].grupo_muscular = 'Orejas'
 }
 const _sesiones_el_mismo_dia: Estropear = (a) => {
+  _con_una_sesion_sin_series_el_10(a)
   _sesion(a, '2026-09-11').fecha = '2026-09-10'
 }
 const _cubre_fecha_repetida: Estropear = (a) => {

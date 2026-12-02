@@ -94,6 +94,25 @@ test('una_sesion_cancelada_no_cuenta_ni_sale', () => {
   expect(dias[MARTES_15].sesion).toBeNull()
 })
 
+test('una_sesion_cancelada_con_nota_tampoco_cuenta_ni_sale', () => {
+  // Se conserva por la nota, pero sigue sin haberse hecho nada.
+  const respuesta = cliente.post('/entrenamientos', {
+    json: {
+      fecha: MARTES_15,
+      rutina_id: ppl.Push,
+      cubre_fecha: LUNES_14,
+      notas: 'Me dolía el hombro',
+    },
+  })
+  expect(respuesta.status_code).toBe(201)
+
+  const dias = seguimiento(cliente, LUNES_14, MARTES_15)
+
+  expect(dias[LUNES_14].estado).toBe('sin_hacer')
+  expect(dias[LUNES_14].cubierto_por).toBeNull()
+  expect(dias[MARTES_15].sesion).toBeNull()
+})
+
 test('la_sesion_en_curso_cuenta_aunque_este_vacia', () => {
   const empezada = sesion(cliente, HOY, ppl.Pull, HOY).json().id
 

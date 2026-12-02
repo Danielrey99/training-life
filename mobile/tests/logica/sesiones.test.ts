@@ -7,9 +7,12 @@
 import type { Contexto, Reloj } from '../../src/logica/contexto'
 import { hoyEn } from '../../src/logica/reglas/zonas'
 import {
+  borrarDescartables,
   canceladaSql,
+  descartableSql,
   enCurso,
   enCursoSql,
+  esDescartable,
   estaCancelada,
   type FilaEntrenamiento,
 } from '../../src/logica/servicios/seguimiento'
@@ -24,8 +27,15 @@ import {
   todavia_no_ha_llegado,
 } from '../apoyo/ayudas'
 import { ClienteDeTest, ZONA, crearCliente } from '../apoyo/cliente'
-import { ejercicio_predefinido_id, grupo_muscular_id } from '../apoyo/conftest'
-import { HOY, con_una_serie } from '../apoyo/semana'
+import { ejercicio_predefinido_id, grupo_muscular_id, ppl as montarPpl } from '../apoyo/conftest'
+import {
+  HOY,
+  LUNES_14,
+  MARTES_15,
+  con_una_serie,
+  seguimiento,
+  sesion as sesion_del_plan,
+} from '../apoyo/semana'
 
 /** El día de `iso` desplazado `dias` (el `timedelta` de Python). */
 function mas_dias(iso: string, dias: number): string {
@@ -221,6 +231,253 @@ test('editar_la_propia_sesion_en_curso_no_choca_consigo_misma', () => {
   esperar_estado(respuesta, 200)
   expect(respuesta.json().notas).toBe('Buen día')
 })
+
+// --- Salir de una sesión sin series (`si_vacia`) y barrer las descartables ---
+
+test('borrar_con_si_vacia_borra_una_sesion_pasada_sin_series', () => {
+  const { cliente } = entorno()
+  const vacia = empezar(cliente, AYER)
+
+  const respuesta = cliente.delete(`/entrenamientos/${vacia.id}`, { params: { si_vacia: true } })
+
+  expect(respuesta.status_code).toBe(204)
+  expect(cliente.get(`/entrenamientos/${vacia.id}`).status_code).toBe(404)
+})
+
+test('borrar_con_si_vacia_no_toca_una_sesion_con_series', () => {
+  // Si al salir aún se estaba guardando una serie, el servidor ya la tiene: el 409 la protege.
+  // Sin el parámetro, el borrado de siempre (con sus series).
+  const { cliente } = entorno()
+  const sesion = empezar(cliente, AYER)
+  con_una_serie(cliente, grupo_muscular_id(cliente), sesion.id)
+
+  const respuesta = cliente.delete(`/entrenamientos/${sesion.id}`, { params: { si_vacia: true } })
+
+  expect(respuesta.status_code).toBe(409)
+  expect(respuesta.json().detail).toBe(
+    'Esta sesión ya tiene series apuntadas, así que no se ha borrado.',
+  )
+  expect(cliente.get(`/entrenamientos/${sesion.id}`).json().series).toHaveLength(1)
+  expect(cliente.delete(`/entrenamientos/${sesion.id}`).status_code).toBe(204)
+})
+
+test('borrar_con_si_vacia_una_sesion_que_no_existe_da_404', () => {
+  const { cliente } = entorno()
+
+  const respuesta = cliente.delete('/entrenamientos/999999', { params: { si_vacia: true } })
+
+  expect(respuesta.status_code).toBe(404)
+})
+
+test('salir_de_un_dia_pasado_registrado_sin_series_lo_deja_sin_hacer', () => {
+  // El caso de quien abre «registrar una sesión pasada» de un día del plan y sale sin apuntar
+  // nada: la sesión desaparece y el día sigue sin hacer.
+  const { cliente, reloj } = entorno()
+  const ppl = montarPpl(cliente, reloj)
+  const registrada = sesion_del_plan(cliente, MARTES_15, ppl.Push, LUNES_14)
+  expect(registrada.status_code).toBe(201)
+
+  const respuesta = cliente.delete(`/entrenamientos/${registrada.json().id}`, {
+    params: { si_vacia: true },
+  })
+
+  expect(respuesta.status_code).toBe(204)
+  expect(cliente.get('/entrenamientos').json()).toEqual([])
+  expect(seguimiento(cliente, LUNES_14)[LUNES_14].estado).toBe('sin_hacer')
+})
+
+test('borrar_descartables_borra_las_vacias_que_ya_no_estan_en_curso', () => {
+  const { cliente, reloj, bd } = entorno()
+  const abierta_pasada = empezar(cliente, AYER)
+  const terminada_pasada = terminar(cliente, empezar(cliente, mas_dias(AYER, -1)).id)
+  const terminada_hoy = terminar(cliente, empezar(cliente).id)
+
+  borrarDescartables({ bd, reloj, zona: () => ZONA })
+
+  for (const borrada of [abierta_pasada, terminada_pasada, terminada_hoy]) {
+    expect(cliente.get(`/entrenamientos/${borrada.id}`).status_code).toBe(404)
+  }
+})
+
+test('borrar_descartables_conserva_la_vacia_en_curso_y_las_que_tienen_series', () => {
+  const { cliente, reloj, bd } = entorno()
+  const en_curso = empezar(cliente)
+  const con_series = [
+    empezar(cliente, AYER),
+    terminar(cliente, empezar(cliente, mas_dias(AYER, -1)).id),
+  ]
+  for (const sesion_con_series of con_series) {
+    con_una_serie(cliente, grupo_muscular_id(cliente), sesion_con_series.id)
+  }
+  // Una cancelada de relleno, para ver que el barrido sí corre.
+  const cancelada = empezar(cliente, mas_dias(AYER, -2))
+
+  borrarDescartables({ bd, reloj, zona: () => ZONA })
+
+  for (const conservada of [en_curso, ...con_series]) {
+    expect(cliente.get(`/entrenamientos/${conservada.id}`).status_code).toBe(200)
+  }
+  expect(cliente.get(`/entrenamientos/${cancelada.id}`).status_code).toBe(404)
+})
+
+test('borrar_descartables_conserva_la_de_hoy_con_series_terminada', () => {
+  const { cliente, reloj, bd } = entorno()
+  const de_hoy = empezar(cliente)
+  con_una_serie(cliente, grupo_muscular_id(cliente), de_hoy.id)
+  terminar(cliente, de_hoy.id)
+
+  borrarDescartables({ bd, reloj, zona: () => ZONA })
+
+  expect(cliente.get(`/entrenamientos/${de_hoy.id}`).status_code).toBe(200)
+})
+
+// --- Una sesión sin series pero con nota ---------------------------------
+//
+// Está cancelada (no cuenta para nada), pero no es descartable: al salir sin apuntar nada
+// se pregunta si borrarla, y si se conserva no la tira nadie por su cuenta. Su nota pasa a
+// la sesión que ocupe su fecha.
+
+const NOTA = 'Me dolía el hombro'
+
+function con_nota(cliente: ClienteDeTest, fecha: string = AYER, nota: string = NOTA): any {
+  const respuesta = entrenar(cliente, fecha, null, { notas: nota })
+  esperar_estado(respuesta, 201)
+  expect(respuesta.json().notas).toBe(nota)
+  return respuesta.json()
+}
+
+test('borrar_con_si_vacia_no_toca_una_sesion_sin_series_con_nota', () => {
+  // Al salir, quien tiene una nota pregunta antes; si la nota se guardó mientras se salía,
+  // el 409 la protege. El *Borrar* del diálogo usa el borrado sin `si_vacia`.
+  const { cliente } = entorno()
+  const sesion = con_nota(cliente)
+
+  const respuesta = cliente.delete(`/entrenamientos/${sesion.id}`, { params: { si_vacia: true } })
+
+  expect(respuesta.status_code).toBe(409)
+  expect(respuesta.json().detail).toBe('Esta sesión tiene una nota, así que no se ha borrado.')
+  expect(cliente.get(`/entrenamientos/${sesion.id}`).json().notas).toBe(NOTA)
+  expect(cliente.delete(`/entrenamientos/${sesion.id}`).status_code).toBe(204)
+  expect(cliente.get(`/entrenamientos/${sesion.id}`).status_code).toBe(404)
+})
+
+test('borrar_con_si_vacia_con_series_y_nota_avisa_de_las_series', () => {
+  // Primero las series, después la nota: con las dos, el aviso es el de las series.
+  const { cliente } = entorno()
+  const sesion = con_nota(cliente)
+  con_una_serie(cliente, grupo_muscular_id(cliente), sesion.id)
+
+  const respuesta = cliente.delete(`/entrenamientos/${sesion.id}`, { params: { si_vacia: true } })
+
+  expect(respuesta.status_code).toBe(409)
+  expect(respuesta.json().detail).toBe(
+    'Esta sesión ya tiene series apuntadas, así que no se ha borrado.',
+  )
+})
+
+test('borrar_descartables_conserva_la_cancelada_con_nota', () => {
+  const { cliente, reloj, bd } = entorno()
+  const con_la_nota = con_nota(cliente)
+  const terminada_con_nota = terminar(cliente, con_nota(cliente, mas_dias(AYER, -1)).id)
+  const sin_nota = empezar(cliente, mas_dias(AYER, -2))
+
+  borrarDescartables({ bd, reloj, zona: () => ZONA })
+
+  for (const conservada of [con_la_nota, terminada_con_nota]) {
+    const respuesta = cliente.get(`/entrenamientos/${conservada.id}`)
+    expect(respuesta.status_code).toBe(200)
+    expect(respuesta.json().notas).toBe(NOTA)
+  }
+  expect(cliente.get(`/entrenamientos/${sin_nota.id}`).status_code).toBe(404)
+})
+
+test('descartable_dice_lo_mismo_en_sql_que_en_python', () => {
+  // `descartableSql` (exportar, importar) va en pareja con `esDescartable` (recuperar,
+  // adelantar, planificar): si una cambia y la otra no, la misma sesión se tiraría por un
+  // camino y se conservaría por otro. Se comparan con y sin series, con y sin nota, de hoy
+  // (en curso y terminada) y de días pasados.
+  const { cliente, reloj, bd } = entorno()
+  const ctx: Contexto = { bd, reloj, zona: () => ZONA }
+  const ejercicio_predefinido = ejercicio_predefinido_id(bd)
+
+  const comparar = (): Set<number> => {
+    const sesiones = bd.todas<FilaEntrenamiento>('SELECT * FROM entrenamientos')
+    const c = descartableSql(ctx)
+    const descartables = new Set(
+      bd
+        .todas<{ id: number }>(`SELECT id FROM entrenamientos WHERE ${c.sql}`, ...c.params)
+        .map((f) => f.id),
+    )
+    expect(sesiones).toHaveLength(6)
+    expect(descartables).toEqual(
+      new Set(sesiones.filter((s) => esDescartable(ctx, s)).map((s) => s.id)),
+    )
+    return descartables
+  }
+
+  const ids: Record<number, number> = {}
+  for (const [dias_atras, series, nota] of [
+    [0, false, NOTA],
+    [1, false, null],
+    [2, false, NOTA],
+    [3, true, NOTA],
+    [4, true, null],
+    [5, false, null],
+  ] as const) {
+    const sesion = entrenar(cliente, mas_dias(HOY, -dias_atras), null, { notas: nota }).json()
+    ids[dias_atras] = sesion.id
+    if (series) serie_en(cliente, sesion.id, ejercicio_predefinido)
+  }
+  terminar(cliente, ids[5])
+
+  expect(comparar()).toEqual(new Set([ids[1], ids[5]]))
+
+  // La de hoy, vacía y con nota, deja de estar en curso: cancelada, pero no descartable.
+  terminar(cliente, ids[0])
+  expect(comparar()).toEqual(new Set([ids[1], ids[5]]))
+})
+
+test.each([
+  ['sin_nota_propia', null, NOTA],
+  ['con_nota_propia', 'Hoy sí', 'Hoy sí'],
+])(
+  'registrar_el_dia_de_una_cancelada_con_nota_se_queda_con_su_nota (%s)',
+  (_caso, propia, queda) => {
+    // La cancelada con nota se conservó a propósito y no sale en el calendario: al volver a
+    // registrar ese día se borra (deja el día libre) y su nota pasa a la nueva, salvo que la
+    // nueva traiga la suya.
+    const { cliente } = entorno()
+    const cancelada = con_nota(cliente)
+
+    const respuesta = entrenar(cliente, AYER, null, { notas: propia })
+
+    esperar_estado(respuesta, 201)
+    expect(respuesta.json().notas).toBe(queda)
+    expect(cliente.get(`/entrenamientos/${cancelada.id}`).status_code).toBe(404)
+  },
+)
+
+test.each([
+  ['sin_nota_propia', null, NOTA],
+  ['con_nota_propia', 'Hoy sí', 'Hoy sí'],
+])(
+  'mover_una_sesion_al_dia_de_una_cancelada_con_nota_se_queda_con_su_nota (%s)',
+  (_caso, propia, queda) => {
+    const { cliente } = entorno()
+    const cancelada = con_nota(cliente)
+    const otra = empezar(cliente, mas_dias(AYER, -1))
+    con_una_serie(cliente, grupo_muscular_id(cliente), otra.id)
+    const cuerpo: Record<string, unknown> = { fecha: AYER }
+    if (propia !== null) cuerpo.notas = propia
+
+    const respuesta = cliente.put(`/entrenamientos/${otra.id}`, { json: cuerpo })
+
+    esperar_estado(respuesta, 200)
+    expect(respuesta.json().notas).toBe(queda)
+    expect(respuesta.json().series).toHaveLength(1)
+    expect(cliente.get(`/entrenamientos/${cancelada.id}`).status_code).toBe(404)
+  },
+)
 
 // --- Filtros del listado -------------------------------------------------
 

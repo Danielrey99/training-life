@@ -466,8 +466,8 @@ ruta('POST', '/entrenamientos/{entrenamiento_id}/terminar', (ctx, e) =>
 ruta('DELETE', '/entrenamientos/{entrenamiento_id}', (ctx, e) =>
   con(
     e,
-    () => e.id('entrenamiento_id'),
-    (id) => entrenamientos.borrarEntrenamiento(ctx, id),
+    () => [e.id('entrenamiento_id'), e.booleano('si_vacia')] as const,
+    ([id, siVacia]) => entrenamientos.borrarEntrenamiento(ctx, id, siVacia),
   ),
 )
 

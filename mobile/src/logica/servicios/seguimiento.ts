@@ -2,8 +2,9 @@
  * Qué día del plan cuenta cada sesión, y cuándo lo cuenta de verdad. Puerto de
  * `backend/app/seguimiento.py`.
  *
- * `estaCancelada` y `canceladaSql` (y `enCurso` y `enCursoSql`) dicen lo mismo, una en JS
- * y otra para un WHERE: si cambia una regla, cambian las dos.
+ * `estaCancelada` y `canceladaSql`, `esDescartable` y `descartableSql` (y `enCurso` y
+ * `enCursoSql`) dicen lo mismo, una en JS y otra para un WHERE: si cambia una regla,
+ * cambian todas.
  */
 import type { Contexto } from '../contexto'
 import { conflicto } from '../fallos'
@@ -46,7 +47,9 @@ export function enCursoSql(ctx: Contexto): Condicion {
 
 /**
  * Una sesión sin ninguna serie que ya no está en curso: no se hizo nada. La que está en
- * curso sí cuenta aunque esté vacía: se acaba de empezar.
+ * curso sí cuenta aunque esté vacía: se acaba de empezar. Si además no tiene nota es
+ * descartable (`esDescartable`). La que tiene nota no cuenta para nada, pero se conserva
+ * hasta que se borre a mano, y su nota pasa a la sesión que ocupe su fecha.
  *
  * `vacia` es para quien ya sabe si tiene series; si no, se pregunta a la base.
  */
@@ -66,6 +69,33 @@ export function canceladaSql(ctx: Contexto): Condicion {
       ` AND NOT (${enCursoHoy.sql})`,
     params: enCursoHoy.params,
   }
+}
+
+/**
+ * Una sesión cancelada y sin nota: no queda nada de ella. La de un día pasado se borra al
+ * salir de ella sin apuntar nada (`borrarEntrenamiento` con `siVacia`), no se exporta y se
+ * descarta al importar (`borrarDescartables`).
+ */
+export function esDescartable(ctx: Contexto, sesion: FilaEntrenamiento, vacia?: boolean): boolean {
+  return estaCancelada(ctx, sesion, vacia) && sesion.notas === null
+}
+
+/** `esDescartable` para un WHERE sobre `entrenamientos`. */
+export function descartableSql(ctx: Contexto): Condicion {
+  const cancelada = canceladaSql(ctx)
+  return {
+    sql: `${cancelada.sql} AND entrenamientos.notas IS NULL`,
+    params: cancelada.params,
+  }
+}
+
+/**
+ * Borra las sesiones descartables: sin series, sin nota y no en curso. No queda nada de
+ * ellas, así que no se guardan.
+ */
+export function borrarDescartables(ctx: Contexto): void {
+  const descartable = descartableSql(ctx)
+  ctx.bd.ejecutar(`DELETE FROM entrenamientos WHERE ${descartable.sql}`, ...descartable.params)
 }
 
 /**
@@ -507,7 +537,8 @@ export function reubicarCoberturas(ctx: Contexto, contaban: readonly number[]): 
   }
 
   // Un día de destino puede estar retenido por una sesión que no lo cuenta: se suelta como
-  // al crear una sesión (la cancelada se borra).
+  // al crear una sesión (la descartable se borra; la que tiene nota se queda en el
+  // historial sin contar para ningún día).
   const ids = perdidas.map((s) => s.id)
   const fechas = [...destinos.values()]
   const retenidas = ctx.bd.todas<FilaEntrenamiento>(
@@ -517,7 +548,7 @@ export function reubicarCoberturas(ctx: Contexto, contaban: readonly number[]): 
     ...ids,
   )
   for (const retenida of retenidas) {
-    if (estaCancelada(ctx, retenida)) {
+    if (esDescartable(ctx, retenida)) {
       ctx.bd.ejecutar('DELETE FROM entrenamientos WHERE id = ?', retenida.id)
     } else {
       ctx.bd.ejecutar('UPDATE entrenamientos SET cubre_fecha = NULL WHERE id = ?', retenida.id)
