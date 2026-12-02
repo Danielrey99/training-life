@@ -81,7 +81,8 @@ export function Sesion() {
     ejercicio: Ejercicio
     de: string
   } | null>(null)
-  const [confirmando, setConfirmando] = useState<'terminar' | 'cancelar' | null>(null)
+  // `salir`: la flecha en un día pasado sin series pero con nota (se pregunta antes de borrar).
+  const [confirmando, setConfirmando] = useState<'terminar' | 'cancelar' | 'salir' | null>(null)
   // Las ediciones van de una en una: una serie o la nota, y mientras tanto el resto se
   // queda en gris (otros lápices, las ✕, los demás huecos, Terminar y Cancelar).
   const [editandoSerie, setEditandoSerie] = useState<number | null>(null)
@@ -164,6 +165,26 @@ export function Sesion() {
   const mes = `/historial?mes=${activa.fecha.slice(0, 7)}`
   const padre = !deOtroDia ? SALIDA : activa.series.length > 0 ? `/historial/${activa.fecha}` : mes
   const alCancelar = deOtroDia ? mes : SALIDA
+
+  // Salir de la sesión de un día pasado sin ninguna serie: no se hizo nada, así que no se
+  // guarda. Sin nota se borra sin preguntar, antes de navegar para que la pantalla de destino
+  // no la lea, y solo si sigue vacía: una serie o una nota a medio guardar da 409 y se queda.
+  // Si falla, se sale igual. Con nota se pregunta si borrarla o conservarla.
+  const sinSeriesConNota = activa.series.length === 0 && activa.notas !== null
+  async function volver() {
+    if (deOtroDia && sinSeriesConNota) {
+      setConfirmando('salir')
+      return
+    }
+    if (deOtroDia && activa.series.length === 0) {
+      try {
+        await api.borrarSesionVacia(activa.id)
+      } catch {
+        // La sesión se queda como estaba; no es motivo para no dejar salir.
+      }
+    }
+    volverAtras(padre)
+  }
 
   const cifras = `${textoDeSeries} · ${textoDeEjercicios}`
 
@@ -257,7 +278,7 @@ export function Sesion() {
           type="button"
           className="boton-icono"
           aria-label="Volver"
-          onClick={() => volverAtras(padre)}
+          onClick={() => void volver()}
         >
           <Icono nombre="volver" />
         </button>
@@ -374,7 +395,29 @@ export function Sesion() {
         />
       )}
 
-      {confirmando === 'terminar' && activa.series.length === 0 && (
+      {(confirmando === 'salir' || confirmando === 'terminar') && sinSeriesConNota && (
+        // Sin series pero con nota: se pregunta, al salir de un día pasado y al terminar,
+        // porque borrarla se lleva la nota (decisión del autor).
+        <Dialogo
+          titulo="¿Borrar la sesión?"
+          cuerpo="No has apuntado ninguna serie, pero tiene una nota. Si la borras, se pierde también la nota. Si la conservas, seguirá en la pestaña Entrenar para que apuntes las series más tarde."
+          confirmar="Borrar"
+          peligro
+          alConfirmar={async () => {
+            await api.borrarEntrenamiento(activa.id)
+            navegar(alCancelar, { replace: true })
+          }}
+          otra={{
+            texto: 'Conservar',
+            alElegir: async () => volverAtras(padre),
+          }}
+          // No «Cancelar»: junto a «Borrar» y «Conservar» no se sabría qué cancela.
+          cancelar="Seguir apuntando"
+          alCancelar={() => setConfirmando(null)}
+        />
+      )}
+
+      {confirmando === 'terminar' && activa.series.length === 0 && activa.notas === null && (
         // Una sesión sin series no se hizo: se cancela en vez de quedar como un día
         // vacío en el historial, y el diálogo lo avisa (decisión del autor).
         <Dialogo
