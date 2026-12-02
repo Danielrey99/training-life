@@ -259,6 +259,28 @@ def test_una_sesion_cancelada_suelta_su_dia_y_se_borra(cliente, ppl):
     assert cliente.get(f"/entrenamientos/{cancelada}").status_code == 404
 
 
+def test_una_sesion_cancelada_con_nota_suelta_su_dia_y_se_queda(cliente, ppl):
+    """Con nota no se tira sola: recuperar el lunes desde otro día le quita el día que
+    retenía y la deja en el historial, con su nota, sin contar para nada.
+    """
+    cancelada = cliente.post(
+        "/entrenamientos",
+        json={
+            "fecha": MARTES_15.isoformat(),
+            "rutina_id": ppl["Push"],
+            "cubre_fecha": LUNES_14.isoformat(),
+            "notas": "Me dolía el hombro",
+        },
+    ).json()["id"]
+
+    respuesta = sesion(cliente, HOY, ppl["Push"], cubre_fecha=LUNES_14)
+
+    assert respuesta.status_code == 201, respuesta.text
+    assert respuesta.json()["notas"] is None
+    conservada = cliente.get(f"/entrenamientos/{cancelada}").json()
+    assert (conservada["cubre_fecha"], conservada["notas"]) == (None, "Me dolía el hombro")
+
+
 def test_una_sesion_de_otra_rutina_suelta_el_dia_pero_se_queda_en_el_historial(
     cliente, ppl, grupo_muscular_id, sesion_bd
 ):

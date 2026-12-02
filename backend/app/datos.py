@@ -43,7 +43,7 @@ from app.models import (
     SlotAlternativa,
 )
 from app.schemas import ArchivoDeDatos, ResumenDeDatos
-from app.seguimiento import plazo
+from app.seguimiento import descartable_sql, plazo
 
 # Más no ayudan a arreglar nada y alargan la respuesta.
 MAXIMO_DE_ERRORES = 20
@@ -79,7 +79,10 @@ def exportar(db: Session) -> ArchivoDeDatos:
     dias = db.scalars(select(ProgramaDia).order_by(ProgramaDia.id)).all()
     periodos = db.scalars(select(ProgramaPeriodo).order_by(ProgramaPeriodo.id)).all()
     excepciones = db.scalars(select(ExcepcionDelPlan).order_by(ExcepcionDelPlan.id)).all()
-    sesiones = db.scalars(select(Entrenamiento).order_by(Entrenamiento.id)).all()
+    # Sin las descartables (canceladas sin nota): no queda nada de ellas.
+    sesiones = db.scalars(
+        select(Entrenamiento).where(~descartable_sql()).order_by(Entrenamiento.id)
+    ).all()
     series = db.scalars(select(Serie).order_by(Serie.id)).all()
     grupos = dict(db.execute(select(GrupoMuscular.id, GrupoMuscular.nombre)).all())
 

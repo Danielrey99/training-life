@@ -12,7 +12,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.database import Base
 from app.models import (
@@ -626,7 +626,7 @@ def test_el_nombre_del_archivo_lleva_el_dia_de_madrid_y_no_el_de_utc(cliente, ho
 # --- 2. Exportar con datos ---------------------------------------------------
 
 
-def test_se_exporta_lo_oculto_lo_cancelado_y_lo_cerrado(cliente, datos):
+def test_se_exporta_lo_oculto_y_lo_cerrado_pero_no_lo_cancelado(cliente, datos):
     archivo = exportado(cliente)
 
     ejercicios = {e["nombre"]: e for e in archivo["ejercicios"]}
@@ -654,12 +654,41 @@ def test_se_exporta_lo_oculto_lo_cancelado_y_lo_cerrado(cliente, datos):
     assert [x["rutina_id"] for x in archivo["excepciones"]] == [datos["push"], None]
 
     sesiones = {s["fecha"]: s for s in archivo["entrenamientos"]}
-    assert sesiones["2026-09-10"]["series"] == []
-    assert instante(sesiones["2026-09-10"]["terminada_en"]) == instante(
+    # La del 10 (terminada sin series) está en la base y no viaja en el archivo.
+    assert "2026-09-10" not in sesiones
+    assert instante(sesiones["2026-09-07"]["terminada_en"]) == instante(
         "2026-09-07T18:30:12.345678+00:00"
     )
     assert sesiones[HOY.isoformat()]["terminada_en"] is None
-    assert len(archivo["entrenamientos"]) == 5
+    assert len(archivo["entrenamientos"]) == 4
+
+
+def test_el_archivo_no_lleva_las_canceladas_pero_si_la_vacia_en_curso_de_hoy(
+    cliente, hoy_es, grupo_muscular_id
+):
+    """Una sesión sin series que ya no está en curso no viaja en el archivo (la de un
+    día pasado, abierta o terminada); la de hoy, vacía y en curso, sí: se acaba de
+    empezar. La que tiene series, siempre.
+    """
+    hoy_es(HOY)
+    ejercicio_id = crear_ejercicio(cliente, grupo_muscular_id)
+    rutina_id = cliente.post("/rutinas", json={"nombre": "Push"}).json()["id"]
+
+    def empezar(fecha):
+        respuesta = entrenar(cliente, fecha, rutina_id)
+        assert respuesta.status_code == 201, respuesta.text
+        return respuesta.json()["id"]
+
+    empezar(HOY - timedelta(days=1))
+    terminada = empezar(HOY - timedelta(days=2))
+    assert cliente.post(f"/entrenamientos/{terminada}/terminar").status_code == 200
+    con_series = empezar(HOY - timedelta(days=3))
+    assert serie_en(cliente, con_series, ejercicio_id).status_code == 201
+    empezar(HOY)
+
+    fechas = [s["fecha"] for s in exportado(cliente)["entrenamientos"]]
+
+    assert fechas == [(HOY - timedelta(days=3)).isoformat(), HOY.isoformat()]
 
 
 def test_las_marcas_de_tiempo_se_exportan_exactas_y_con_zona(cliente, datos):
@@ -970,6 +999,83 @@ def test_importar_un_archivo_vacio_lo_deja_todo_vacio(cliente, sesion_bd, datos)
     assert _nada(sesion_bd)
 
 
+def _fechas_de_las_sesiones(cliente) -> list[str]:
+    return sorted(s["fecha"] for s in cliente.get("/entrenamientos").json())
+
+
+def test_importar_descarta_las_sesiones_canceladas_del_archivo(cliente, datos):
+    """Un archivo de antes de que la app dejara de guardarlas puede traer sesiones sin
+    series que ya no están en curso, sin terminar o terminadas: se importa (200) y no
+    se quedan; lo que cuenta el resumen no cambia, porque ya solo contaba las que
+    tienen series.
+    """
+    archivo = exportado(cliente)
+    _sesion_sin_series(archivo, "2026-09-12", terminada=False)
+    _sesion_sin_series(archivo, "2026-09-13", terminada=True)
+
+    respuesta = importar(cliente, archivo)
+
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.json()["sesiones"] == 4
+    assert _fechas_de_las_sesiones(cliente) == [
+        "2026-09-07",
+        "2026-09-09",
+        "2026-09-11",
+        HOY.isoformat(),
+    ]
+
+
+def test_una_sesion_cancelada_con_nota_va_y_vuelve_en_el_archivo(cliente, datos):
+    """Sin series pero con nota no es descartable: se importa, se exporta y vuelve a
+    importarse con su nota. Como no tiene series, no cuenta entre las sesiones del
+    resumen, ni al comprobar ni al importar.
+    """
+    archivo = exportado(cliente)
+    _sesion_sin_series(archivo, "2026-09-12")["notas"] = "Me dolía el hombro"
+
+    comprobado = importar(cliente, archivo, comprobar=True)
+    assert comprobado.status_code == 200, comprobado.text
+    assert comprobado.json()["archivo"]["sesiones"] == 4
+
+    respuesta = importar(cliente, archivo)
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.json()["sesiones"] == 4
+
+    otra_vez = exportado(cliente)
+    assert _sesion(otra_vez, "2026-09-12")["notas"] == "Me dolía el hombro"
+    assert _sesion(otra_vez, "2026-09-12")["series"] == []
+    assert importar(cliente, otra_vez).status_code == 200
+    assert "2026-09-12" in _fechas_de_las_sesiones(cliente)
+    assert _sesion(exportado(cliente), "2026-09-12")["notas"] == "Me dolía el hombro"
+
+
+def test_importar_conserva_la_sesion_vacia_de_hoy_en_curso(cliente, datos):
+    archivo = exportado(cliente)
+    _sesion(archivo, HOY.isoformat())["series"] = []
+
+    respuesta = importar(cliente, archivo)
+
+    assert respuesta.status_code == 200, respuesta.text
+    hoy = next(s for s in cliente.get("/entrenamientos").json() if s["fecha"] == HOY.isoformat())
+    assert (hoy["series"], hoy["en_curso"]) == ([], True)
+
+
+def test_importar_no_borra_las_sesiones_que_si_tienen_series(cliente, sesion_bd, datos):
+    """Regresión de un fallo posible: la base no hace autoflush, así que sin un
+    `flush()` entre cargar y borrar las canceladas el `EXISTS` no vería ninguna serie
+    recién cargada y se borraría **toda** sesión importada.
+    """
+    archivo = exportado(cliente)
+    series = sum(len(s["series"]) for s in archivo["entrenamientos"])
+    assert series > 0
+
+    respuesta = importar(cliente, archivo)
+
+    assert respuesta.status_code == 200, respuesta.text
+    assert len(_fechas_de_las_sesiones(cliente)) == len(archivo["entrenamientos"]) == 4
+    assert sesion_bd.scalar(select(func.count()).select_from(Serie)) == series
+
+
 # --- Campos que el formato no conoce -----------------------------------------
 #
 # Ningún modelo del formato lleva `extra="forbid"`: lo que sobre en un archivo no
@@ -1120,8 +1226,25 @@ def _excepcion_de_una_rutina_que_no_esta(a):
     a["excepciones"][0]["rutina_id"] = 999_999
 
 
+def _sesion_sin_series(a, fecha, terminada=True):
+    """Mete en el archivo una sesión de Pull sin series (de una copia de la del 11).
+    El escenario ya no exporta una así (se descarta), pero un archivo viejo, o escrito
+    a mano, puede traerla: es lo que estos casos necesitan para estropearla o importarla.
+    """
+    sesion = copy.deepcopy(_sesion(a, "2026-09-11"))
+    sesion.update(fecha=fecha, cubre_fecha=None, notas=None, series=[])
+    if not terminada:
+        sesion["terminada_en"] = None
+    a["entrenamientos"].insert(a["entrenamientos"].index(_sesion(a, "2026-09-11")), sesion)
+    return sesion
+
+
+def _con_una_sesion_sin_series_el_10(a):
+    return _sesion_sin_series(a, "2026-09-10")
+
+
 def _sesion_de_una_rutina_que_no_esta(a):
-    _sesion(a, "2026-09-10")["rutina_id"] = 999_999
+    _con_una_sesion_sin_series_el_10(a)["rutina_id"] = 999_999
 
 
 def _serie_de_un_ejercicio_que_no_esta(a):
@@ -1149,6 +1272,7 @@ def _grupo_que_no_existe(a):
 
 
 def _sesiones_el_mismo_dia(a):
+    _con_una_sesion_sin_series_el_10(a)
     _sesion(a, "2026-09-11")["fecha"] = "2026-09-10"
 
 

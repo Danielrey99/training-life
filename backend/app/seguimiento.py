@@ -56,12 +56,16 @@ def esta_cancelada(sesion: Entrenamiento, vacia: bool | None = None) -> bool:
 
     No cuenta para ningún día ni ocupa su fecha, y se borra en cuanto otra sesión
     necesita su fecha o su día, o al borrar su rutina, o el hueco que la dejó
-    vacía. La que está en curso sí cuenta aunque esté vacía: se acaba de empezar.
+    vacía. Si además no tiene nota es descartable (`es_descartable`): no queda nada de
+    ella, así que no se guarda. La que tiene nota no cuenta para nada, pero se conserva
+    hasta que se borre a mano, y su nota pasa a la sesión que ocupe su fecha. La que
+    está en curso sí cuenta aunque esté vacía: se acaba de empezar.
 
     `vacia` es para quien ya sabe si tiene series sin cargarlas (el seguimiento,
     que lo pregunta para todas las sesiones en la misma consulta).
 
-    Va en pareja con `cancelada_sql`: si cambia una regla, cambian las dos.
+    Va en pareja con `cancelada_sql`, `es_descartable` y `descartable_sql`: si cambia
+    una regla, cambian todas.
     """
     if vacia is None:
         vacia = not sesion.series
@@ -83,6 +87,32 @@ def cancelada_sql():
     """
     con_series = exists().where(Serie.entrenamiento_id == Entrenamiento.id)
     return and_(~con_series, ~en_curso_sql())
+
+
+def es_descartable(sesion: Entrenamiento, vacia: bool | None = None) -> bool:
+    """Una sesión cancelada y sin nota: no queda nada de ella. La de un día pasado se
+    borra al salir de ella sin apuntar nada (`DELETE /entrenamientos/{id}?si_vacia=true`),
+    no se exporta y se descarta al importar (`borrar_descartables`). Va en pareja con
+    `descartable_sql`.
+    """
+    return esta_cancelada(sesion, vacia) and sesion.notas is None
+
+
+def descartable_sql():
+    """`es_descartable` para un WHERE: cancelada y sin nota. Va en pareja con ella."""
+    return and_(cancelada_sql(), Entrenamiento.notas.is_(None))
+
+
+def borrar_descartables(db: Session) -> None:
+    """Borra las sesiones descartables: sin series, sin nota y no en curso. No queda
+    nada de ellas, así que no se guardan.
+
+    Sin `commit()`: lo hace quien la llama. Antes, un `flush()` si acaba de añadir
+    series, o el `EXISTS` de `cancelada_sql` no las vería (la sesión no hace
+    autoflush) y daría por vacías sesiones que no lo están.
+    """
+    for sesion in db.scalars(select(Entrenamiento).where(descartable_sql())):
+        db.delete(sesion)
 
 
 def sesiones_que_se_vacian(db: Session, se_borran) -> list[Entrenamiento]:
@@ -596,7 +626,8 @@ def reubicar_coberturas(db: Session, contaban: list[int]) -> None:
         ocupados.add(destino)
 
     # Un día de destino puede estar retenido por una sesión que no lo cuenta: se
-    # suelta como al crear una sesión (la cancelada se borra).
+    # suelta como al crear una sesión (la descartable se borra; la que tiene nota se
+    # queda en el historial sin contar para ningún día).
     ids = [sesion.id for sesion in perdidas]
     for retenida in db.scalars(
         select(Entrenamiento).where(
@@ -604,7 +635,7 @@ def reubicar_coberturas(db: Session, contaban: list[int]) -> None:
             Entrenamiento.id.not_in(ids),
         )
     ):
-        if esta_cancelada(retenida):
+        if es_descartable(retenida):
             db.delete(retenida)
         else:
             retenida.cubre_fecha = None

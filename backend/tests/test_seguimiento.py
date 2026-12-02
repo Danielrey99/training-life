@@ -72,6 +72,26 @@ def test_una_sesion_cancelada_no_cuenta_ni_sale(cliente, ppl):
     assert dias[MARTES_15]["sesion"] is None
 
 
+def test_una_sesion_cancelada_con_nota_tampoco_cuenta_ni_sale(cliente, ppl):
+    """Se conserva por la nota, pero sigue sin haberse hecho nada."""
+    respuesta = cliente.post(
+        "/entrenamientos",
+        json={
+            "fecha": MARTES_15.isoformat(),
+            "rutina_id": ppl["Push"],
+            "cubre_fecha": LUNES_14.isoformat(),
+            "notas": "Me dolía el hombro",
+        },
+    )
+    assert respuesta.status_code == 201, respuesta.text
+
+    dias = seguimiento(cliente, LUNES_14, MARTES_15)
+
+    assert dias[LUNES_14]["estado"] == "sin_hacer"
+    assert dias[LUNES_14]["cubierto_por"] is None
+    assert dias[MARTES_15]["sesion"] is None
+
+
 def test_la_sesion_en_curso_cuenta_aunque_este_vacia(cliente, ppl):
     empezada = sesion(cliente, HOY, ppl["Pull"], cubre_fecha=HOY).json()["id"]
 

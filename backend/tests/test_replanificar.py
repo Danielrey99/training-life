@@ -318,6 +318,26 @@ def test_una_sesion_cancelada_ni_se_mueve_ni_estorba(cliente, ppl, grupo_muscula
     assert cliente.get(f"/entrenamientos/{cancelada}").status_code == 404
 
 
+def test_una_sesion_cancelada_con_nota_que_retenia_el_destino_lo_suelta_y_se_queda(
+    cliente, ppl, grupo_muscular_id, sesion_bd
+):
+    """Como la anterior, pero con nota: no se borra, solo suelta el sábado."""
+    adelantada = leg_adelantado(cliente, ppl, grupo_muscular_id)
+    cancelada = sesion(cliente, LUNES_14, ppl["Leg"]).json()["id"]
+    fila = sesion_bd.get(Entrenamiento, cancelada)
+    fila.cubre_fecha = SABADO_19
+    fila.notas = "Me dolía el hombro"
+    sesion_bd.commit()
+    assert planificar(cliente, SABADO_19, ppl["Leg"]).status_code == 200
+
+    respuesta = planificar(cliente, VIERNES_18, None)
+
+    assert respuesta.status_code == 200, respuesta.text
+    assert cubre(cliente, adelantada) == SABADO_19.isoformat()
+    conservada = cliente.get(f"/entrenamientos/{cancelada}").json()
+    assert (conservada["cubre_fecha"], conservada["notas"]) == (None, "Me dolía el hombro")
+
+
 def test_una_sesion_de_otra_rutina_que_retenia_el_destino_lo_suelta_y_se_queda(
     cliente, ppl, grupo_muscular_id, sesion_bd
 ):

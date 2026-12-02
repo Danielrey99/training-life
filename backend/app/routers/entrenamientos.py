@@ -21,7 +21,7 @@ from app.schemas import (
     SerieOut,
     SerieUpdate,
 )
-from app.seguimiento import cuenta, esta_cancelada, intercambiar, plazo
+from app.seguimiento import cuenta, es_descartable, esta_cancelada, intercambiar, plazo
 
 router = APIRouter(prefix="/entrenamientos", tags=["entrenamientos"])
 
@@ -55,25 +55,29 @@ def _validar_fecha_no_futura(fecha: date) -> None:
         )
 
 
-def _validar_dia_libre(db: Session, fecha: date, moviendo: bool = False) -> None:
+def _validar_dia_libre(db: Session, fecha: date, moviendo: bool = False) -> str | None:
     """Una sesión por día como mucho, sea de la rutina que sea: se entrena una rutina al
     día. Lo garantiza también la base de datos; esto es para dar un 409 que diga
     cuál es la otra sesión y si está en curso.
 
     Una sesión sin ninguna serie que ya no está en curso cuenta como cancelada:
-    no se hizo nada. Si es la que ocupa el día, se borra y el día queda libre.
+    no se hizo nada. Si es la que ocupa el día, se borra y el día queda libre. Devuelve
+    su nota (o `None`), para que pase a la sesión que ocupa su fecha: la cancelada con
+    nota se conservó a propósito y no se ve en el calendario, así que volver a registrar
+    ese día no debe perderla sin avisar.
 
     `moviendo`: se está cambiando la fecha de un día del historial. El aviso habla de
     ese día y va marcado como de la fecha (`campo`), para enseñarlo bajo ella.
     """
     otra = db.scalar(select(Entrenamiento).where(Entrenamiento.fecha == fecha))
     if otra is None:
-        return
+        return None
     if esta_cancelada(otra):
+        nota = otra.notas
         db.delete(otra)
         # Antes que el INSERT o el UPDATE de la otra, o chocarían en la unicidad.
         db.flush()
-        return
+        return nota
     detalle = {"entrenamiento_id": otra.id, "en_curso": otra.en_curso}
     if moviendo and otra.en_curso:
         mensaje = (
@@ -187,8 +191,9 @@ def _dejar_sitio_en(db: Session, dia: DiaPlan) -> None:
     """Un día del plan lo cuenta una sesión como mucho.
 
     Si ya lo cuenta otra, 409 con su id. Si lo retiene una que no lo cuenta, lo
-    suelta: la cancelada se borra, como en `_validar_dia_libre`, y la de una rutina
-    que ese día ya no toca se queda en el historial sin contar para ningún día.
+    suelta: la descartable (cancelada sin nota) se borra, y la cancelada con nota o la
+    de una rutina que ese día ya no toca se quedan en el historial sin contar para
+    ningún día.
     """
     cubre = dia.fecha
     otra = db.scalar(select(Entrenamiento).where(Entrenamiento.cubre_fecha == cubre))
@@ -205,7 +210,7 @@ def _dejar_sitio_en(db: Session, dia: DiaPlan) -> None:
                 "entrenamiento_id": otra.id,
             },
         )
-    if esta_cancelada(otra):
+    if es_descartable(otra):
         db.delete(otra)
     else:
         otra.cubre_fecha = None
@@ -290,16 +295,20 @@ def crear_entrenamiento(
     obtener_rutina_visible(db, datos.rutina_id)
     # Primero todo lo que es un error de la petición (422), haya lo que haya en la
     # base; después lo que choca con otras sesiones, que puede borrar las canceladas.
+    heredada = None
     if datos.intercambiar_con is not None:
         _validar_intercambio(db, datos)
         # Antes de tocar el plan: si hoy ya hay sesión, el plan se queda como está.
-        _validar_dia_libre(db, datos.fecha)
+        heredada = _validar_dia_libre(db, datos.fecha)
         intercambiar(db, datos.fecha, datos.intercambiar_con)
     dia = _validar_cubre_fecha(db, datos) if datos.cubre_fecha else None
-    _validar_dia_libre(db, datos.fecha)
+    heredada = _validar_dia_libre(db, datos.fecha) or heredada
     if dia is not None:
         _dejar_sitio_en(db, dia)
     entrenamiento = Entrenamiento(**datos.model_dump(exclude={"intercambiar_con"}))
+    # La nota de la cancelada que ocupaba el día, si la nueva no trae la suya.
+    if entrenamiento.notas is None:
+        entrenamiento.notas = heredada
     db.add(entrenamiento)
     db.commit()
     db.refresh(entrenamiento)
@@ -437,11 +446,13 @@ def actualizar_entrenamiento(
         _validar_fecha_nueva(db, entrenamiento, datos.fecha)
     if datos.series is not None:
         a_borrar, cambiadas, nuevas = _validar_series_del_dia(db, entrenamiento, datos.series)
+    heredada = None
     if mueve:
-        # Lo último: puede borrar una sesión cancelada que ocupe el día nuevo.
-        _validar_dia_libre(db, datos.fecha, moviendo=True)
+        # Lo último: puede borrar una sesión cancelada que ocupe el día nuevo (y su
+        # nota pasa a esta, si esta no trae la suya).
+        heredada = _validar_dia_libre(db, datos.fecha, moviendo=True)
     entrenamiento.fecha = datos.fecha
-    entrenamiento.notas = datos.notas
+    entrenamiento.notas = datos.notas if datos.notas is not None else heredada
     if datos.series is not None:
         for serie in a_borrar:
             entrenamiento.series.remove(serie)
@@ -478,14 +489,30 @@ def terminar_entrenamiento(
 @router.delete("/{entrenamiento_id}", status_code=status.HTTP_204_NO_CONTENT)
 def borrar_entrenamiento(
     entrenamiento_id: int,
+    si_vacia: bool = False,
     db: Session = Depends(get_db),
 ):
     """Borra un entrenamiento, con todas sus series (se van con él,
     en cascada por FK). A diferencia de Ejercicio/Rutina/RutinaSlot, no tiene
     parámetro `modo`: nada más depende de un entrenamiento concreto, así que
     no hay nada que proteger con un aviso previo.
+
+    Con `si_vacia`, solo si no tiene ninguna serie ni nota: es lo que usa salir de la
+    sesión de un día pasado sin apuntar nada. Si al salir aún se estaba guardando una
+    serie o una nota, el 409 la protege en vez de borrarla sin avisar. Con nota, quien
+    sale pregunta antes, y su *Borrar* usa el `DELETE` sin `si_vacia`.
     """
     entrenamiento = _obtener_entrenamiento(db, entrenamiento_id)
+    if si_vacia and entrenamiento.series:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Esta sesión ya tiene series apuntadas, así que no se ha borrado.",
+        )
+    if si_vacia and entrenamiento.notas is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Esta sesión tiene una nota, así que no se ha borrado.",
+        )
     db.delete(entrenamiento)
     db.commit()
 

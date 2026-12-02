@@ -10,6 +10,7 @@ from datetime import date, datetime, time, timedelta, timezone
 
 import pytest
 
+from app.seguimiento import borrar_descartables
 from tests.ayudas import (
     consultas_de,
     crear_ejercicio,
@@ -20,7 +21,8 @@ from tests.ayudas import (
     serie_en,
     todavia_no_ha_llegado,
 )
-from tests.semana import HOY, con_una_serie
+from tests.semana import HOY, LUNES_14, MARTES_15, con_una_serie, seguimiento
+from tests.semana import sesion as sesion_del_plan
 
 AYER = HOY - timedelta(days=1)
 
@@ -202,6 +204,247 @@ def test_editar_la_propia_sesion_en_curso_no_choca_consigo_misma(cliente):
 
     assert respuesta.status_code == 200, respuesta.text
     assert respuesta.json()["notas"] == "Buen día"
+
+
+# --- Salir de una sesión sin series (`si_vacia`) y barrer las descartables ---
+
+
+def test_borrar_con_si_vacia_borra_una_sesion_pasada_sin_series(cliente):
+    vacia = empezar(cliente, AYER)
+
+    respuesta = cliente.delete(f"/entrenamientos/{vacia['id']}", params={"si_vacia": True})
+
+    assert respuesta.status_code == 204
+    assert cliente.get(f"/entrenamientos/{vacia['id']}").status_code == 404
+
+
+def test_borrar_con_si_vacia_no_toca_una_sesion_con_series(cliente, grupo_muscular_id):
+    """Si al salir aún se estaba guardando una serie, el servidor ya la tiene: el 409
+    la protege. Sin el parámetro, el borrado de siempre (con sus series).
+    """
+    sesion = empezar(cliente, AYER)
+    con_una_serie(cliente, grupo_muscular_id, sesion["id"])
+
+    respuesta = cliente.delete(f"/entrenamientos/{sesion['id']}", params={"si_vacia": True})
+
+    assert respuesta.status_code == 409
+    assert respuesta.json()["detail"] == (
+        "Esta sesión ya tiene series apuntadas, así que no se ha borrado."
+    )
+    assert len(cliente.get(f"/entrenamientos/{sesion['id']}").json()["series"]) == 1
+    assert cliente.delete(f"/entrenamientos/{sesion['id']}").status_code == 204
+
+
+def test_borrar_con_si_vacia_una_sesion_que_no_existe_da_404(cliente):
+    respuesta = cliente.delete("/entrenamientos/999999", params={"si_vacia": True})
+
+    assert respuesta.status_code == 404
+
+
+def test_salir_de_un_dia_pasado_registrado_sin_series_lo_deja_sin_hacer(cliente, ppl):
+    """El caso de quien abre «registrar una sesión pasada» de un día del plan y sale
+    sin apuntar nada: la sesión desaparece y el día sigue sin hacer.
+    """
+    registrada = sesion_del_plan(cliente, MARTES_15, ppl["Push"], cubre_fecha=LUNES_14)
+    assert registrada.status_code == 201, registrada.text
+
+    respuesta = cliente.delete(
+        f"/entrenamientos/{registrada.json()['id']}", params={"si_vacia": True}
+    )
+
+    assert respuesta.status_code == 204
+    assert cliente.get("/entrenamientos").json() == []
+    assert seguimiento(cliente, LUNES_14)[LUNES_14]["estado"] == "sin_hacer"
+
+
+def test_borrar_descartables_borra_las_vacias_que_ya_no_estan_en_curso(cliente, sesion_bd):
+    abierta_pasada = empezar(cliente, AYER)
+    terminada_pasada = terminar(cliente, empezar(cliente, AYER - timedelta(days=1))["id"])
+    terminada_hoy = terminar(cliente, empezar(cliente)["id"])
+
+    borrar_descartables(sesion_bd)
+    sesion_bd.commit()
+
+    for borrada in (abierta_pasada, terminada_pasada, terminada_hoy):
+        assert cliente.get(f"/entrenamientos/{borrada['id']}").status_code == 404
+
+
+def test_borrar_descartables_conserva_la_vacia_en_curso_y_las_que_tienen_series(
+    cliente, sesion_bd, grupo_muscular_id
+):
+    en_curso = empezar(cliente)
+    con_series = [
+        empezar(cliente, AYER),
+        terminar(cliente, empezar(cliente, AYER - timedelta(days=1))["id"]),
+    ]
+    for sesion_con_series in con_series:
+        con_una_serie(cliente, grupo_muscular_id, sesion_con_series["id"])
+    # Una cancelada de relleno, para ver que el barrido sí corre.
+    cancelada = empezar(cliente, AYER - timedelta(days=2))
+
+    borrar_descartables(sesion_bd)
+    sesion_bd.commit()
+
+    for conservada in (en_curso, *con_series):
+        assert cliente.get(f"/entrenamientos/{conservada['id']}").status_code == 200
+    assert cliente.get(f"/entrenamientos/{cancelada['id']}").status_code == 404
+
+
+def test_borrar_descartables_conserva_la_de_hoy_con_series_terminada(
+    cliente, sesion_bd, grupo_muscular_id
+):
+    de_hoy = empezar(cliente)
+    con_una_serie(cliente, grupo_muscular_id, de_hoy["id"])
+    terminar(cliente, de_hoy["id"])
+
+    borrar_descartables(sesion_bd)
+    sesion_bd.commit()
+
+    assert cliente.get(f"/entrenamientos/{de_hoy['id']}").status_code == 200
+
+
+# --- Una sesión sin series pero con nota ---------------------------------
+#
+# Está cancelada (no cuenta para nada), pero no es descartable: al salir sin apuntar
+# nada se pregunta si borrarla, y si se conserva no la tira nadie por su cuenta. Su
+# nota pasa a la sesión que ocupe su fecha.
+
+NOTA = "Me dolía el hombro"
+
+
+def con_nota(cliente, fecha=AYER, nota=NOTA) -> dict:
+    respuesta = entrenar(cliente, fecha, notas=nota)
+    assert respuesta.status_code == 201, respuesta.text
+    assert respuesta.json()["notas"] == nota
+    return respuesta.json()
+
+
+def test_borrar_con_si_vacia_no_toca_una_sesion_sin_series_con_nota(cliente):
+    """Al salir, quien tiene una nota pregunta antes; si la nota se guardó mientras se
+    salía, el 409 la protege. El *Borrar* del diálogo usa el borrado sin `si_vacia`.
+    """
+    sesion = con_nota(cliente)
+
+    respuesta = cliente.delete(f"/entrenamientos/{sesion['id']}", params={"si_vacia": True})
+
+    assert respuesta.status_code == 409
+    assert respuesta.json()["detail"] == "Esta sesión tiene una nota, así que no se ha borrado."
+    assert cliente.get(f"/entrenamientos/{sesion['id']}").json()["notas"] == NOTA
+    assert cliente.delete(f"/entrenamientos/{sesion['id']}").status_code == 204
+    assert cliente.get(f"/entrenamientos/{sesion['id']}").status_code == 404
+
+
+def test_borrar_con_si_vacia_con_series_y_nota_avisa_de_las_series(cliente, grupo_muscular_id):
+    """Primero las series, después la nota: con las dos, el aviso es el de las series."""
+    sesion = con_nota(cliente)
+    con_una_serie(cliente, grupo_muscular_id, sesion["id"])
+
+    respuesta = cliente.delete(f"/entrenamientos/{sesion['id']}", params={"si_vacia": True})
+
+    assert respuesta.status_code == 409
+    assert respuesta.json()["detail"] == (
+        "Esta sesión ya tiene series apuntadas, así que no se ha borrado."
+    )
+
+
+def test_borrar_descartables_conserva_la_cancelada_con_nota(cliente, sesion_bd):
+    con_la_nota = con_nota(cliente)
+    terminada_con_nota = terminar(cliente, con_nota(cliente, AYER - timedelta(days=1))["id"])
+    sin_nota = empezar(cliente, AYER - timedelta(days=2))
+
+    borrar_descartables(sesion_bd)
+    sesion_bd.commit()
+
+    for conservada in (con_la_nota, terminada_con_nota):
+        respuesta = cliente.get(f"/entrenamientos/{conservada['id']}")
+        assert respuesta.status_code == 200
+        assert respuesta.json()["notas"] == NOTA
+    assert cliente.get(f"/entrenamientos/{sin_nota['id']}").status_code == 404
+
+
+def test_descartable_dice_lo_mismo_en_sql_que_en_python(
+    cliente, sesion_bd, ejercicio_predefinido_id
+):
+    """`descartable_sql` (exportar, importar) va en pareja con `es_descartable`
+    (recuperar, adelantar, planificar): si una cambia y la otra no, la misma sesión se
+    tiraría por un camino y se conservaría por otro. Se comparan con y sin series, con
+    y sin nota, de hoy (en curso y terminada) y de días pasados.
+    """
+    from sqlalchemy import select
+
+    from app.models import Entrenamiento
+    from app.seguimiento import descartable_sql, es_descartable
+
+    def comparar() -> set:
+        sesion_bd.expire_all()
+        sesiones = sesion_bd.scalars(select(Entrenamiento)).all()
+        descartables = set(sesion_bd.scalars(select(Entrenamiento.id).where(descartable_sql())))
+        assert len(sesiones) == 6
+        assert descartables == {s.id for s in sesiones if es_descartable(s)}
+        return descartables
+
+    ids = {}
+    for dias_atras, series, nota in [
+        (0, False, NOTA),
+        (1, False, None),
+        (2, False, NOTA),
+        (3, True, NOTA),
+        (4, True, None),
+        (5, False, None),
+    ]:
+        sesion = entrenar(cliente, HOY - timedelta(days=dias_atras), notas=nota).json()
+        ids[dias_atras] = sesion["id"]
+        if series:
+            serie_en(cliente, sesion["id"], ejercicio_predefinido_id)
+    terminar(cliente, ids[5])
+
+    assert comparar() == {ids[1], ids[5]}
+
+    # La de hoy, vacía y con nota, deja de estar en curso: cancelada, pero no descartable.
+    terminar(cliente, ids[0])
+    assert comparar() == {ids[1], ids[5]}
+
+
+@pytest.mark.parametrize(
+    "propia, queda",
+    [(None, NOTA), ("Hoy sí", "Hoy sí")],
+    ids=["sin_nota_propia", "con_nota_propia"],
+)
+def test_registrar_el_dia_de_una_cancelada_con_nota_se_queda_con_su_nota(cliente, propia, queda):
+    """La cancelada con nota se conservó a propósito y no sale en el calendario: al
+    volver a registrar ese día se borra (deja el día libre) y su nota pasa a la nueva,
+    salvo que la nueva traiga la suya.
+    """
+    cancelada = con_nota(cliente)
+
+    respuesta = entrenar(cliente, AYER, notas=propia)
+
+    assert respuesta.status_code == 201, respuesta.text
+    assert respuesta.json()["notas"] == queda
+    assert cliente.get(f"/entrenamientos/{cancelada['id']}").status_code == 404
+
+
+@pytest.mark.parametrize(
+    "propia, queda",
+    [(None, NOTA), ("Hoy sí", "Hoy sí")],
+    ids=["sin_nota_propia", "con_nota_propia"],
+)
+def test_mover_una_sesion_al_dia_de_una_cancelada_con_nota_se_queda_con_su_nota(
+    cliente, grupo_muscular_id, propia, queda
+):
+    cancelada = con_nota(cliente)
+    otra = empezar(cliente, AYER - timedelta(days=1))
+    con_una_serie(cliente, grupo_muscular_id, otra["id"])
+    cuerpo = {"fecha": AYER.isoformat()}
+    if propia is not None:
+        cuerpo["notas"] = propia
+
+    respuesta = cliente.put(f"/entrenamientos/{otra['id']}", json=cuerpo)
+
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.json()["notas"] == queda
+    assert len(respuesta.json()["series"]) == 1
+    assert cliente.get(f"/entrenamientos/{cancelada['id']}").status_code == 404
 
 
 # --- Filtros del listado -------------------------------------------------

@@ -15,6 +15,7 @@ from app.datos import (
     validar,
 )
 from app.fechas import hoy
+from app.seguimiento import borrar_descartables
 from app.schemas import ComprobacionDeImportar, ArchivoDeDatos, ResumenDeDatos
 
 router = APIRouter(prefix="/datos", tags=["datos"])
@@ -112,6 +113,10 @@ def importar_datos(
 
     borrar_todo(db)
     cargar(db, datos, mapas)
+    # Las descartables del archivo (canceladas sin nota, de antes de que la app dejara
+    # de guardarlas) no se quedan. Cuenta con que `cargar` acaba con un flush: sin él, el EXISTS no vería las
+    # series recién cargadas y todas las sesiones parecerían vacías.
+    borrar_descartables(db)
     # Un único commit: si algo falla antes, `get_db` cierra sin confirmar y no queda
     # nada a medias.
     db.commit()
