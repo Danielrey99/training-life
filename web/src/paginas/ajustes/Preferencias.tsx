@@ -9,6 +9,7 @@ import { colorDelDia } from '../../utiles/colores'
 import { aKilos, enUnidad, leerNumero, numeroLegible, pesoLegible } from '../../utiles/numeros'
 import { nombreDelDiaSemana } from '../programas/textos'
 import { CampoConPasos } from '../sesion/FormularioDeSerie'
+import { AjustesDescanso } from './AjustesDescanso'
 import { HojaDeColor } from './HojaDeColor'
 
 /** Unas pocas opciones, una al lado de otra; la elegida resaltada. */
@@ -358,6 +359,8 @@ export function Preferencias() {
           </p>
         </div>
       </section>
+
+      <AjustesDescanso ajustes={ajustes} />
 
       <section className="ajustes-bloque">
         <h2 className="rotulo">Apariencia</h2>

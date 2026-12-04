@@ -6,6 +6,7 @@ import type { ComprobacionDeImportar, ResumenDeDatos } from '../../api/tipos'
 import { Dialogo } from '../../componentes/Dialogo'
 import { Icono } from '../../componentes/Icono'
 import { diaDe, fechaCompleta, hoy } from '../../utiles/fechas'
+import { pararDescanso } from '../../utiles/temporizador'
 import { useVolver } from '../../utiles/volver'
 import { tirarTodosLosBorradores } from '../programas/borradores'
 import { enumerar } from '../programas/textos'
@@ -244,6 +245,8 @@ export function Ajustes() {
             await api.borrarDatos()
             // Los ids de los borradores eran de los datos de antes.
             tirarTodosLosBorradores()
+            // Y el descanso en curso era de una sesión de antes.
+            pararDescanso()
             setPorBorrar(null)
             setHecho('Se han borrado todos tus datos. Puedes empezar de cero.')
           }}
@@ -270,6 +273,8 @@ export function Ajustes() {
             const cargado = await api.importarDatos(pendiente.archivo)
             // Los ids de los borradores eran de los datos de antes.
             tirarTodosLosBorradores()
+            // Y el descanso en curso era de una sesión de antes.
+            pararDescanso()
             setPendiente(null)
             setHecho(
               describir(cargado) === 'nada'

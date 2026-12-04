@@ -592,3 +592,165 @@
   color: var(--fondo);
   font-weight: 600;
 }
+
+/* --- El temporizador de descanso ----------------------------------------
+   Fijo encima de las pestañas mientras cuenta; la sesión deja sitio debajo para que no
+   tape el pie. En el PC, abajo del todo y del ancho del contenido. */
+
+.sesion.con-descanso {
+  padding-bottom: 72px;
+}
+
+.barra-descanso {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--alto-pestanas) + env(safe-area-inset-bottom));
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 10px 16px;
+  background: var(--superficie);
+  border-top: 1px solid var(--borde);
+}
+
+.barra-descanso-linea {
+  position: absolute;
+  top: -1px;
+  left: 0;
+  height: 3px;
+  background: var(--acento);
+}
+
+.barra-descanso.pausa .barra-descanso-linea {
+  background: var(--texto-tenue);
+}
+
+.barra-descanso-tiempo {
+  flex-grow: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0;
+  line-height: 1.2;
+  background: none;
+  border: none;
+  color: var(--texto);
+  text-align: left;
+}
+
+.barra-descanso-rotulo {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--texto-tenue);
+}
+
+.barra-descanso-numero {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.barra-descanso.pausa .barra-descanso-numero {
+  color: var(--texto-tenue);
+}
+
+.barra-descanso.hecho .barra-descanso-numero {
+  color: var(--acento);
+}
+
+.barra-descanso-paso {
+  min-width: 52px;
+  height: 44px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+  background: none;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-pequeno);
+  color: var(--texto);
+}
+
+/* Apagado y no escondido: con +15 vuelve a servir (decisión del autor). */
+.barra-descanso-paso:disabled {
+  opacity: 0.35;
+}
+
+@media (min-width: 900px) {
+  .barra-descanso {
+    bottom: 0;
+    /* Por dentro del relleno de `.contenido` (1.5rem a cada lado), como las tarjetas. */
+    left: calc(
+      var(--ancho-lateral) + max(0px, (100vw - var(--ancho-lateral) - 720px) / 2) + 1.5rem
+    );
+    right: auto;
+    width: min(672px, calc(100vw - var(--ancho-lateral) - 3rem));
+    border: 1px solid var(--borde);
+    border-bottom: none;
+    border-radius: var(--radio) var(--radio) 0 0;
+  }
+}
+
+/* La hoja del descanso, sobre la de H1b (`hoja-*`, en historial.css). */
+.hoja-descanso {
+  gap: 14px;
+}
+
+.hoja-descanso .hoja-asa {
+  margin-bottom: 0;
+}
+
+.hoja-descanso-cabecera {
+  display: flex;
+  align-items: center;
+  margin: -4px -8px 0 0;
+}
+
+.hoja-descanso-cabecera h2 {
+  flex-grow: 1;
+  text-align: left;
+}
+
+.hoja-descanso-tiempo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+  font-size: 13px;
+  color: var(--texto-tenue);
+}
+
+.hoja-descanso-tiempo .num {
+  font-size: 44px;
+  font-weight: 700;
+  color: var(--texto);
+}
+
+.hoja-descanso-tiempo.pausa .num {
+  color: var(--texto-tenue);
+}
+
+.hoja-descanso-tiempo.hecho .num {
+  color: var(--acento);
+}
+
+.hoja-descanso .botones-en-linea .boton:disabled {
+  opacity: 0.35;
+}
+
+.hoja-descanso-raya {
+  width: 100%;
+  margin: 0;
+  border: none;
+  border-top: 1px solid var(--borde);
+}
+
+.hoja-descanso-rotulo {
+  font-size: 14px;
+  font-weight: 600;
+}

@@ -8,10 +8,13 @@ import { Icono } from '../../componentes/Icono'
 import { NotaDeSesion } from '../../componentes/NotaDeSesion'
 import { Ocultos } from '../../componentes/Ocultos'
 import { FalloAlCargar } from '../../componentes/Proteccion'
+import { ajustes, useAjustes } from '../../utiles/ajustes'
 import { fechaCompleta, fechaTitulo, hoy } from '../../utiles/fechas'
 import { serieLarga } from '../../utiles/medidas'
+import { arrancarDescanso, descanso, pararDescanso, useDescanso } from '../../utiles/temporizador'
 import { seriesObjetivoDe } from '../programas/textos'
 import { useVolver } from '../../utiles/volver'
+import { BarraDescanso } from './BarraDescanso'
 import { BloqueDeHueco, type SerieAGuardar } from './BloqueDeHueco'
 import './sesion.css'
 
@@ -89,6 +92,8 @@ export function Sesion() {
   const [notaAbierta, setNotaAbierta] = useState(false)
   const [verOcultos, setVerOcultos] = useState(false)
   const hayAbierta = editandoSerie !== null || notaAbierta
+  const { activo: conTemporizador } = useAjustes().descanso
+  const enMarcha = useDescanso()
 
   useEffect(() => {
     let vigente = true
@@ -188,11 +193,23 @@ export function Sesion() {
 
   const cifras = `${textoDeSeries} · ${textoDeEjercicios}`
 
+  // La barra del descanso, solo en la sesión de hoy y si el descanso es de ella. Con el
+  // temporizador apagado no sale nada (decisión del autor).
+  const conBarra = conTemporizador && activa.en_curso && enMarcha?.sesionId === activa.id
+
+  /** Quita el descanso si es de esta sesión: al terminarla, cancelarla o borrarla. */
+  function pararElDescanso() {
+    if (descanso()?.sesionId === activa.id) pararDescanso()
+  }
+
   async function guardar(huecoId: number, datos: SerieAGuardar, serieId?: number) {
     const cuerpo = { ...datos, slot_id: huecoId }
     const guardada = serieId
       ? await api.actualizarSerie(activa.id, serieId, cuerpo)
       : await api.crearSerie(activa.id, cuerpo)
+    // Una serie nueva de la sesión de hoy empieza el descanso hasta la siguiente; corregir
+    // una ya guardada no.
+    if (!serieId && activa.en_curso && ajustes().descanso.activo) arrancarDescanso(activa.id)
     // Sobre el estado más reciente y no sobre `activa`: quien llama viene de un
     // await, y otra serie guardada entretanto se perdería.
     setSesion(
@@ -272,7 +289,7 @@ export function Sesion() {
   }
 
   return (
-    <div className="sesion">
+    <div className={conBarra ? 'sesion con-descanso' : 'sesion'}>
       <header className="sesion-cabecera">
         <button
           type="button"
@@ -405,6 +422,7 @@ export function Sesion() {
           peligro
           alConfirmar={async () => {
             await api.borrarEntrenamiento(activa.id)
+            pararElDescanso()
             navegar(alCancelar, { replace: true })
           }}
           otra={{
@@ -426,6 +444,7 @@ export function Sesion() {
           confirmar="Terminar"
           alConfirmar={async () => {
             await api.borrarEntrenamiento(activa.id)
+            pararElDescanso()
             navegar(alCancelar, { replace: true })
           }}
           alCancelar={() => setConfirmando(null)}
@@ -439,6 +458,7 @@ export function Sesion() {
           confirmar="Terminar"
           alConfirmar={async () => {
             await api.terminarEntrenamiento(activa.id)
+            pararElDescanso()
             // Si se abrió desde su día (Seguir apuntando), se vuelve a él; si no, el día
             // sustituye a la sesión, para que volver desde él no lleve a ella ya terminada.
             if (desdeSuDia) navegar(-1)
@@ -466,11 +486,14 @@ export function Sesion() {
           peligro
           alConfirmar={async () => {
             await api.borrarEntrenamiento(activa.id)
+            pararElDescanso()
             navegar(alCancelar, { replace: true })
           }}
           alCancelar={() => setConfirmando(null)}
         />
       )}
+
+      {conBarra && <BarraDescanso descanso={enMarcha} />}
     </div>
   )
 }

@@ -1,0 +1,47 @@
+/* Una casilla con su texto, en la hoja del descanso. */
+
+.casilla {
+  font: inherit;
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--texto);
+  text-align: left;
+  cursor: pointer;
+}
+
+.casilla-caja {
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--borde);
+  border-radius: 5px;
+}
+
+.casilla-caja.marcada {
+  border-color: var(--acento);
+  background: var(--acento);
+  color: var(--sobre-acento);
+}
+
+.casilla-texto {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.casilla-ayuda {
+  font-size: 12.5px;
+  color: var(--texto-tenue);
+}

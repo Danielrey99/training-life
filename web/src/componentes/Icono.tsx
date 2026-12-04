@@ -40,6 +40,15 @@ const TRAZOS = {
   quitar: <path d="M6 6l12 12M18 6L6 18" />,
   mas: <path d="M12 5v14M5 12h14" />,
   menos: <path d="M5 12h14" />,
+  // Los del temporizador de descanso.
+  pausa: <path d="M9 5v14M15 5v14" />,
+  reanudar: <path d="M8 5l11 7-11 7z" />,
+  reiniciar: (
+    <>
+      <path d="M4 12a8 8 0 1 0 3-6.2" />
+      <path d="M4 4v5h5" />
+    </>
+  ),
   // El asa para arrastrar y cambiar el orden.
   asa: <path d="M5 9h14M5 15h14" />,
   // El engranaje de Lucide (licencia ISC), al trazo de los demás.

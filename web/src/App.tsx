@@ -3,6 +3,7 @@ import { Route, Routes, useLocation } from 'react-router-dom'
 
 import { Pestanas } from './componentes/Pestanas'
 import { Proteccion } from './componentes/Proteccion'
+import { VigilanteDeDescanso } from './componentes/VigilanteDeDescanso'
 import { Ajustes } from './paginas/ajustes/Ajustes'
 import { Biblioteca } from './paginas/ejercicios/Biblioteca'
 import { Ficha } from './paginas/ejercicios/Ficha'
@@ -32,6 +33,8 @@ export default function App() {
   return (
     <div className="armazon">
       <Pestanas />
+      {/* Avisa del fin del descanso en cualquier pantalla. */}
+      <VigilanteDeDescanso />
 
       <main className="contenido">
         <Proteccion ruta={pathname}>
