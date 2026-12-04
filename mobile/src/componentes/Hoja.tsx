@@ -8,6 +8,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useColores } from '../tema'
+import { Icono } from './Icono'
 import { TextoCentrado } from './TextoCentrado'
 
 interface Props {
@@ -19,10 +20,19 @@ interface Props {
    * buscar o filtrar no se encoge y el campo del grupo no cambia de sitio.
    */
   llena?: boolean
+  /** El título a la izquierda con una ✕ para cerrar a la derecha (la del descanso). */
+  conCruz?: boolean
   children: ReactNode
 }
 
-export function Hoja({ titulo, subtitulo, alCerrar, llena = false, children }: Props) {
+export function Hoja({
+  titulo,
+  subtitulo,
+  alCerrar,
+  llena = false,
+  conCruz = false,
+  children,
+}: Props) {
   const c = useColores()
   const margenes = useSafeAreaInsets()
   return (
@@ -41,9 +51,28 @@ export function Hoja({ titulo, subtitulo, alCerrar, llena = false, children }: P
           ]}
         >
           <View style={[estilos.asa, { backgroundColor: c.borde }]} />
-          <Text style={[estilos.titulo, { color: c.texto }]} accessibilityRole="header">
-            {titulo}
-          </Text>
+          {conCruz ? (
+            <View style={estilos.cabecera}>
+              <Text
+                style={[estilos.titulo, estilos.tituloIzquierda, { color: c.texto }]}
+                accessibilityRole="header"
+              >
+                {titulo}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cerrar"
+                onPress={alCerrar}
+                style={estilos.cruz}
+              >
+                <Icono nombre="quitar" color={c.textoTenue} pequeno />
+              </Pressable>
+            </View>
+          ) : (
+            <Text style={[estilos.titulo, { color: c.texto }]} accessibilityRole="header">
+              {titulo}
+            </Text>
+          )}
           {subtitulo && (
             <TextoCentrado style={[estilos.subtitulo, { color: c.textoTenue }]}>
               {subtitulo}
@@ -72,5 +101,8 @@ const estilos = StyleSheet.create({
   contenido: { flexGrow: 0, flexShrink: 1 },
   asa: { width: 40, height: 4, marginBottom: 12, alignSelf: 'center', borderRadius: 999 },
   titulo: { fontSize: 17, fontWeight: '700', textAlign: 'center' },
+  cabecera: { flexDirection: 'row', alignItems: 'center', marginTop: -4, marginRight: -8 },
+  tituloIzquierda: { flex: 1, textAlign: 'left' },
+  cruz: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   subtitulo: { fontSize: 13, lineHeight: 19, textAlign: 'center', marginBottom: 10 },
 })

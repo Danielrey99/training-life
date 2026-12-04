@@ -25,6 +25,7 @@ import { api, ErrorDeApi, textoDelFallo } from '../../plataforma/api'
 import { compartirArchivo, elegirArchivo, guardarEnDescargas } from '../../plataforma/archivos'
 import { useColores } from '../../tema'
 import { diaDe, fechaCompleta, hoy } from '../../utiles/fechas'
+import { pararDescanso } from '../../utiles/temporizador'
 import { enumerar } from '../../utiles/textos'
 import { tirarTodosLosBorradores } from '../programas/borradores'
 import { Apartado, Parrafo, Preferencias, Tarjeta } from './Preferencias'
@@ -268,6 +269,8 @@ export function Ajustes() {
             await api.borrarDatos()
             // Los ids que guardan los borradores ya no existen.
             tirarTodosLosBorradores()
+            // Y el descanso en curso era de una sesión de antes.
+            pararDescanso()
             setPorBorrar(null)
             setHecho('Se han borrado todos tus datos. Puedes empezar de cero.')
           }}
@@ -293,6 +296,8 @@ export function Ajustes() {
           alConfirmar={async () => {
             const cargado = await api.importarDatos(pendiente.archivo)
             tirarTodosLosBorradores()
+            // Y el descanso en curso era de una sesión de antes.
+            pararDescanso()
             setPendiente(null)
             setHecho(
               describir(cargado) === 'nada'

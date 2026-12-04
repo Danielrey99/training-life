@@ -1,0 +1,139 @@
+/**
+ * El apartado «Descanso entre series» de Ajustes. Puerto de
+ * `web/src/paginas/ajustes/AjustesDescanso.tsx`, con el aviso con la pantalla apagada y el
+ * permiso de Android. Apagado (lo de por defecto), solo el interruptor: el temporizador no
+ * aparece en ningún otro sitio (decisión del autor).
+ */
+import { useState } from 'react'
+import { Linking, StyleSheet, Text } from 'react-native'
+
+import { CampoDeDuracion } from '../../componentes/CampoDeDuracion'
+import { Dialogo } from '../../componentes/Dialogo'
+import { Interruptor } from '../../componentes/Interruptor'
+import { pedirPermisoDeAvisos } from '../../plataforma/descanso'
+import { duracionDelDescansoValida } from '../../reglasDePantalla/descanso'
+import { useColores } from '../../tema'
+import { type Ajustes, ajustes as ajustesDeAhora, cambiarAjustes } from '../../utiles/ajustes'
+import { pararDescanso } from '../../utiles/temporizador'
+import { Apartado, Parrafo, Tarjeta } from './Preferencias'
+
+const AYUDA =
+  'Al guardar una serie de la sesión de hoy, cuenta el descanso hasta la siguiente y te avisa cuando acaba.'
+
+/** Cambia uno de los ajustes del descanso y guarda (sobre los de ahora: puede venir de un await). */
+function cambiar(cambios: Partial<Ajustes['descanso']>) {
+  cambiarAjustes({ descanso: { ...ajustesDeAhora().descanso, ...cambios } })
+}
+
+/** La duración de cada descanso: se guarda en cuanto vale; si no, avisa y se queda la de antes. */
+function Duracion({ ajustes }: { ajustes: Ajustes }) {
+  const c = useColores()
+  const [segundos, setSegundos] = useState(ajustes.descanso.duracion)
+  return (
+    <Tarjeta>
+      <CampoDeDuracion
+        etiqueta="Duración"
+        segundos={segundos}
+        cambiar={(nuevos) => {
+          setSegundos(nuevos)
+          if (duracionDelDescansoValida(nuevos)) cambiar({ duracion: nuevos })
+        }}
+        paso={ajustes.pasoTiempo}
+      />
+      {!duracionDelDescansoValida(segundos) && (
+        <Text style={[estilos.fallo, { color: c.error }]}>
+          Pon un descanso de 15 segundos a 30 minutos.
+        </Text>
+      )}
+      <Parrafo>Durante la sesión también la puedes cambiar tocando el tiempo que cuenta.</Parrafo>
+    </Tarjeta>
+  )
+}
+
+export function AjustesDescanso({ ajustes }: { ajustes: Ajustes }) {
+  const { activo, vibrar, sonar, aviso } = ajustes.descanso
+  // Qué se estaba encendiendo cuando Android negó el permiso: todo el temporizador o solo el aviso.
+  const [sinPermiso, setSinPermiso] = useState<'temporizador' | 'aviso' | null>(null)
+
+  async function encender() {
+    // Sin el aviso no hace falta el permiso.
+    if (!aviso || (await pedirPermisoDeAvisos())) cambiar({ activo: true })
+    else setSinPermiso('temporizador')
+  }
+
+  async function encenderAviso() {
+    if (await pedirPermisoDeAvisos()) cambiar({ aviso: true })
+    else setSinPermiso('aviso')
+  }
+
+  return (
+    <>
+      <Apartado>Descanso entre series</Apartado>
+      <Interruptor
+        titulo="Temporizador de descanso"
+        ayuda={AYUDA}
+        encendido={activo}
+        alCambiar={() => {
+          if (!activo) return void encender()
+          // Al apagarlo, el descanso que estuviera contando se quita (y su aviso).
+          pararDescanso()
+          cambiar({ activo: false })
+        }}
+      />
+      {activo && (
+        <>
+          <Duracion ajustes={ajustes} />
+          <Interruptor
+            titulo="Vibrar al acabar"
+            ayuda="El teléfono vibra unos segundos."
+            encendido={vibrar}
+            alCambiar={() => cambiar({ vibrar: !vibrar })}
+          />
+          <Interruptor
+            titulo="Sonar al acabar"
+            ayuda="Suena un pitido corto, también por los auriculares."
+            encendido={sonar}
+            alCambiar={() => cambiar({ sonar: !sonar })}
+          />
+          {!vibrar && !sonar && (
+            <Parrafo centrado>Sin vibrar ni sonar, solo verás el tiempo en verde.</Parrafo>
+          )}
+          <Interruptor
+            titulo="Avisar con la pantalla apagada"
+            ayuda="Si apagas la pantalla o sales de la app, te llega un aviso cuando acaba el descanso."
+            encendido={aviso}
+            alCambiar={() => (aviso ? cambiar({ aviso: false }) : void encenderAviso())}
+          />
+        </>
+      )}
+
+      {sinPermiso && (
+        // Sin permiso, el temporizador puede funcionar igual, solo que sin el aviso con la
+        // pantalla apagada (decisión del autor).
+        <Dialogo
+          titulo="¿Usar el temporizador sin aviso?"
+          cuerpo="Android no deja a Training Life mandarte avisos. El temporizador funcionará, pero si apagas la pantalla o sales de la app no te avisará cuando acabe el descanso."
+          confirmar="Usar sin aviso"
+          alConfirmar={async () => {
+            cambiar(
+              sinPermiso === 'temporizador' ? { activo: true, aviso: false } : { aviso: false },
+            )
+            setSinPermiso(null)
+          }}
+          otra={{
+            texto: 'Abrir los ajustes del teléfono',
+            alElegir: async () => {
+              setSinPermiso(null)
+              await Linking.openSettings()
+            },
+          }}
+          alCancelar={() => setSinPermiso(null)}
+        />
+      )}
+    </>
+  )
+}
+
+const estilos = StyleSheet.create({
+  fallo: { fontSize: 14, lineHeight: 20, marginTop: 8 },
+})

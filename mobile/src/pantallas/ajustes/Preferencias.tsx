@@ -33,6 +33,7 @@ import type { Ajustes } from '../../utiles/ajustes'
 import { colorDelDia } from '../../utiles/colores'
 import { aKilos, enUnidad, leerNumero, numeroLegible, pesoLegible } from '../../utiles/numeros'
 import { nombreDelDiaSemana } from '../../utiles/textos'
+import { AjustesDescanso } from './AjustesDescanso'
 import { HojaDeColor } from './HojaDeColor'
 
 /** Una tarjeta de Ajustes, con su título centrado. */
@@ -367,6 +368,8 @@ export function Preferencias() {
           Con él se ve si un ejercicio ha mejorado, en el historial y en su gráfica.
         </Parrafo>
       </Tarjeta>
+
+      <AjustesDescanso ajustes={ajustes} />
 
       <Apartado>Apariencia</Apartado>
       <Tarjeta titulo="Tema">

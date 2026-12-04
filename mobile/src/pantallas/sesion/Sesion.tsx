@@ -25,9 +25,12 @@ import type { Ejercicio, Entrenamiento, HuecoDeRutina, Rutina, Serie } from '../
 import { api, ErrorDeApi } from '../../plataforma/api'
 import { useColores } from '../../tema'
 import { fechaCompleta, fechaTitulo, hoy } from '../../utiles/fechas'
+import { ajustes, useAjustes } from '../../utiles/ajustes'
 import { serieLarga } from '../../utiles/medidas'
+import { arrancarDescanso, descanso, pararDescanso, useDescanso } from '../../utiles/temporizador'
 import { seriesObjetivoDe } from '../../utiles/textos'
 import { cuentaDeEjercicios, cuentaDeSeries, ejercicioInicial } from '../../reglasDePantalla/sesion'
+import { BarraDescanso } from './BarraDescanso'
 import { BloqueDeHueco, type SerieAGuardar } from './BloqueDeHueco'
 
 /** Vuelve a Entrenar: la pantalla de la que cuelga la sesión de hoy. */
@@ -98,6 +101,8 @@ export function Sesion() {
   const [notaAbierta, setNotaAbierta] = useState(false)
   const [verOcultos, setVerOcultos] = useState(false)
   const hayAbierta = editandoSerie !== null || notaAbierta
+  const { activo: conTemporizador } = useAjustes().descanso
+  const enMarcha = useDescanso()
 
   useEffect(() => {
     let vigente = true
@@ -217,11 +222,23 @@ export function Sesion() {
   const alCancelar = () => (deOtroDia ? alMes(activa.fecha) : aEntrenar())
   const cifras = `${textoDeSeries} · ${textoDeEjercicios}`
 
+  // La barra del descanso, solo en la sesión de hoy y si el descanso es de ella. Con el
+  // temporizador apagado no sale nada (decisión del autor).
+  const conBarra = conTemporizador && activa.en_curso && enMarcha?.sesionId === activa.id
+
+  /** Quita el descanso si es de esta sesión: al terminarla, cancelarla o borrarla. */
+  function pararElDescanso() {
+    if (descanso()?.sesionId === activa.id) pararDescanso()
+  }
+
   async function guardar(huecoId: number, datos: SerieAGuardar, serieId?: number) {
     const cuerpo = { ...datos, slot_id: huecoId }
     const guardada = serieId
       ? await api.actualizarSerie(activa.id, serieId, cuerpo)
       : await api.crearSerie(activa.id, cuerpo)
+    // Una serie nueva de la sesión de hoy empieza el descanso hasta la siguiente; corregir
+    // una ya guardada no.
+    if (!serieId && activa.en_curso && ajustes().descanso.activo) arrancarDescanso(activa.id)
     // Sobre el estado más reciente y no sobre `activa`: quien llama viene de un await.
     setSesion(
       (previa) =>
@@ -383,6 +400,9 @@ export function Sesion() {
         )}
       </Desplazable>
 
+      {/* Fuera de lo que se desplaza: se queda fija encima de las pestañas. */}
+      {conBarra && <BarraDescanso descanso={enMarcha} />}
+
       {aBorrar && (
         <Dialogo
           titulo={`¿Borrar la serie ${aBorrar.numero}?`}
@@ -424,6 +444,7 @@ export function Sesion() {
           peligro
           alConfirmar={async () => {
             await api.borrarEntrenamiento(activa.id)
+            pararElDescanso()
             setConfirmando(null)
             alCancelar()
           }}
@@ -449,6 +470,7 @@ export function Sesion() {
           confirmar="Terminar"
           alConfirmar={async () => {
             await api.borrarEntrenamiento(activa.id)
+            pararElDescanso()
             setConfirmando(null)
             alCancelar()
           }}
@@ -463,6 +485,7 @@ export function Sesion() {
           confirmar="Terminar"
           alConfirmar={async () => {
             await api.terminarEntrenamiento(activa.id)
+            pararElDescanso()
             setConfirmando(null)
             alDia(activa.fecha, !deOtroDia)
           }}
@@ -488,6 +511,7 @@ export function Sesion() {
           peligro
           alConfirmar={async () => {
             await api.borrarEntrenamiento(activa.id)
+            pararElDescanso()
             setConfirmando(null)
             alCancelar()
           }}
