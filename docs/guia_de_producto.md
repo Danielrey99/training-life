@@ -206,6 +206,15 @@ Comportamiento:
 - **Siempre se entrena una rutina**: con programa, la que toca o una que se recupera o se adelanta; sin programa, cualquiera de las tuyas. No hay entrenamientos sin rutina: si un día se hace algo distinto, se crea una rutina para ello.
 - **Una sesión abierta de un día para otro cuenta como terminada**: al día siguiente E1 vuelve a ofrecer *Empezar*, no *Continuar*.
 
+**El temporizador de descanso** (si está activado en Ajustes; desactivado, que es como viene, E2 no cambia en nada):
+
+- **Arranca solo al guardar una serie nueva** de la sesión de hoy y cuenta el descanso hasta la siguiente; en un día pasado no sale. Corregir o borrar una serie no lo toca; la siguiente serie empieza otro.
+- **Una barra fija encima de las pestañas**: «Descanso», el tiempo que queda en grande, −15, +15 y una ✕ para quitarlo, con una línea verde arriba que se va llenando. En pausa, el tiempo y la línea se ven en gris.
+- **Al acabar no se para**: el número se pone verde, dice «Descanso hecho» y sigue contando todo lo descansado desde la serie (3:20…), para saber cuánto se lleva. −15 se ve apagado; +15 vuelve a dar 15 segundos.
+- **Tocar el tiempo abre una hoja** con *Pausar* (o *Reanudar*) y *Reiniciar*, que actúan al momento, y la duración de este descanso en minutos y segundos, con una casilla para usarla siempre (también la cambia en Ajustes) y *Aplicar*. Lo ya descansado cuenta: si la nueva duración es más corta, el descanso queda hecho.
+- **Avisa en cualquier pantalla de la app**, vibrando o sonando según Ajustes. En el móvil, con la pantalla apagada o fuera de la app, llega un aviso de Android («Descanso hecho · Han pasado 3:00 desde tu última serie.»), que se quita al volver. En la web solo avisa con la página abierta.
+- **Se quita** con la ✕, al terminar o cancelar la sesión y al desactivarlo.
+
 ## Historial
 
 ### H1 · Calendario
@@ -378,7 +387,7 @@ En el móvil los datos solo existen en el teléfono. Si al abrir la app no se pu
 
 ### A1 · Ajustes
 
-Se llega con el engranaje de arriba a la derecha de *Hoy*. Tiene tres apartados. Los dos primeros se aplican al momento, sin botón de guardar, y son de cada dispositivo: no van en el archivo de exportación.
+Se llega con el engranaje de arriba a la derecha de *Hoy*. Tiene cuatro apartados. Los tres primeros se aplican al momento, sin botón de guardar, y son de cada dispositivo: no van en el archivo de exportación.
 
 **Entrenamiento**
 
@@ -388,6 +397,10 @@ Se llega con el engranaje de arriba a la derecha de *Hoy*. Tiene tres apartados.
 - **Botones − y + del peso** y **del tiempo**: cuánto suben o bajan cada vez. El número lo escribe el usuario (por defecto, 1 kg y 1 s).
 - **Ejercicio nuevo en una rutina**: el objetivo con el que empieza cada ejercicio que se añade a una rutina, uno por tipo (por defecto, 3 × 8-12 en peso y repeticiones, 3 × 6-10 en peso corporal, 3 × 30 s-1 min en tiempo y 1 × 20-30 min en cardio). Luego se cambia en cada uno.
 - **1RM estimado**: la **media de las series** (por defecto) o la **mejor serie** del día. Es lo que dice si un ejercicio ha mejorado, en el día del historial y en la gráfica de progresión, que cambian a la vez. La media cuenta el progreso de las series de después, que es donde está en las rutinas de doble progresión; la mejor serie es lo habitual en el entrenamiento de fuerza máxima.
+
+**Descanso entre series**
+
+- **Temporizador de descanso**: apagado por defecto, y entonces el apartado es solo este interruptor. Encendido: la **duración** de cada descanso (de 15 segundos a 30 minutos; por defecto, 3 minutos), **vibrar** y **sonar** al acabar (los dos encendidos por defecto; en la web, vibrar solo sale si el navegador sabe hacerlo) y, en el móvil, **avisar con la pantalla apagada**. En el móvil, encenderlo pide el permiso de avisos de Android; si no se da, la app pregunta si usarlo sin ese aviso (*Usar sin aviso*), ofrece abrir los ajustes del teléfono para darlo, o se cancela. Si el permiso se quita más tarde desde Android, se apaga solo el aviso.
 
 **Apariencia**
 
@@ -456,5 +469,4 @@ La web y la app móvil para Android tienen ya todas las pantallas. Lo siguiente 
 
 Hablado, sin prisa: se decidirá cuando la app esté en uso.
 
-- **Temporizador de descanso** entre series, en E2, con el tiempo por defecto en Ajustes.
 - **Contar el peso corporal en los cálculos** (volumen y 1RM) de los ejercicios de peso corporal, con una casilla por ejercicio. De momento solo se guarda con cada serie.

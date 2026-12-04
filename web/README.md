@@ -144,6 +144,12 @@ Decisiones que se notan al usarla:
 - **La nota se escribe en cualquier momento**, no solo al terminar: al final de la sesión sale *Añadir nota*, y una vez escrita se ve con su lápiz y su ✕, como una serie. Es el mismo bloque que en el día del historial (`componentes/NotaDeSesion.tsx`).
 - **El apunte de una serie no ocupa sitio en las fichas**: las que lo tienen llevan un punto, y al tocarlas (o con el ratón encima) sale un globo por encima, donde el dedo no lo tapa. Se cierra tocando otra vez o en cualquier otro sitio. Se descartó mantener pulsado: es un gesto que nadie descubre solo.
 
+**El temporizador de descanso**, si se activa en Ajustes (viene apagado, y entonces la sesión no cambia en nada), arranca al guardar una serie nueva de la sesión de hoy: una barra fija encima de las pestañas con el tiempo que queda, −15, +15 y una ✕, y una hoja al tocar el tiempo para pausar, reiniciar o cambiar la duración. Al acabar vibra o suena, el número se pone verde y sigue contando lo descansado.
+
+- **Se guarda la hora a la que acaba, no un contador**, en el navegador (`utiles/temporizador.ts`): el descanso sigue bien al recargar, al ir a otra pantalla o al volver a la sesión.
+- **Las cuentas son funciones puras que reciben la hora** (`utiles/descanso.ts`): la app usa el compilador de React, que memoriza una función que lee la hora por su cuenta, y la cuenta se quedaría quieta. Es la misma copia que la del móvil, donde tiene sus tests, y un test comprueba que las dos siguen iguales.
+- **Avisa en cualquier pantalla**, no solo en la sesión: un componente sin nada que pintar, en el armazón de la app, espera a la hora de fin. En el navegador solo avisa con la página abierta.
+
 Si la sesión recupera o adelanta otro día, la cabecera lo dice: *Recuperado del lunes 28 de septiembre* (o *Adelantado del jueves 1 de octubre*), sin repetir el nombre de la rutina, que ya está en el título.
 
 ## Hoy
@@ -248,7 +254,7 @@ La biblioteca (`/ejercicios`) junta los 153 ejercicios predefinidos y los propio
 
 ## Ajustes
 
-Desde el engranaje de *Hoy* (`/ajustes`). Arriba, los ajustes de la app: **unidad de peso** (kg o lb) y **de distancia** (km o millas), cuánto suben o bajan los **botones − y + del peso y del tiempo**, el **peso corporal**, con qué **objetivo** empieza un ejercicio nuevo de una rutina según su tipo, cómo se calcula el **1RM** (media de las series o mejor serie), el **tema** (oscuro, claro o automático) y el **color de cada día**. Debajo, tus datos: **Exportar datos** descarga un archivo con todo lo apuntado, después de confirmar con lo que se va a guardar; **Importar datos** carga uno y sustituye todo lo que hay; **Borrar todos tus datos** deja la app vacía para empezar de cero. La web y la app móvil no se conectan entre sí: los datos pasan de una a otra en ese archivo.
+Desde el engranaje de *Hoy* (`/ajustes`). Arriba, los ajustes de la app: **unidad de peso** (kg o lb) y **de distancia** (km o millas), cuánto suben o bajan los **botones − y + del peso y del tiempo**, el **peso corporal**, con qué **objetivo** empieza un ejercicio nuevo de una rutina según su tipo, cómo se calcula el **1RM** (media de las series o mejor serie), el **temporizador de descanso** (activarlo, su duración, y si vibra o suena al acabar), el **tema** (oscuro, claro o automático) y el **color de cada día**. Debajo, tus datos: **Exportar datos** descarga un archivo con todo lo apuntado, después de confirmar con lo que se va a guardar; **Importar datos** carga uno y sustituye todo lo que hay; **Borrar todos tus datos** deja la app vacía para empezar de cero. La web y la app móvil no se conectan entre sí: los datos pasan de una a otra en ese archivo.
 
 - **Los ajustes son de cada dispositivo**: se guardan en el navegador (`utiles/ajustes.ts`), se aplican al momento, sin botón de guardar, y no van en el archivo de exportación (el diálogo de exportar lo avisa). Si el navegador no deja guardar, valen los de por defecto.
 - **La base de datos guarda siempre kilos**: en libras se convierte al enseñar y al apuntar, en un solo sitio (`utiles/numeros.ts`), y se redondea a una décima para que 135 lb no vuelva como 134,99. Lo mismo el volumen y el 1RM. Una serie que se guarda sin tocar el peso con el que arrancó el formulario manda el peso guardado tal cual, en kg: pasarlo por libras y de vuelta lo movería unos céntimos.
