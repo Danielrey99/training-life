@@ -90,6 +90,30 @@ test('el_objetivo_nuevo_de_peso_y_repeticiones_manda_sobre_el_de_antes', () => {
   expect(ajustes().objetivoNuevo.peso_reps).toEqual({ series: 5, min: 3, max: 5 })
 })
 
+test('los_de_una_version_sin_temporizador_de_descanso_lo_tienen_por_defecto', () => {
+  const guardado = { unidad: 'lb', pasoPeso: 2.5 }
+  const { ajustes, POR_DEFECTO } = cargar(almacen({ [CLAVE]: JSON.stringify(guardado) }))
+
+  expect(ajustes().descanso).toEqual({
+    activo: false,
+    duracion: 180,
+    vibrar: true,
+    sonar: true,
+    aviso: true,
+  })
+  expect(ajustes().descanso).toEqual(POR_DEFECTO.descanso)
+})
+
+test('un_descanso_guardado_a_medias_se_completa_con_lo_de_por_defecto', () => {
+  const guardado = { descanso: { activo: true, duracion: 90 } }
+  const { ajustes, POR_DEFECTO } = cargar(almacen({ [CLAVE]: JSON.stringify(guardado) }))
+
+  expect(ajustes()).toEqual({
+    ...POR_DEFECTO,
+    descanso: { activo: true, duracion: 90, vibrar: true, sonar: true, aviso: true },
+  })
+})
+
 test.each([
   ['un texto que no es JSON', '{unidad: lb'],
   ['un JSON nulo', 'null'],

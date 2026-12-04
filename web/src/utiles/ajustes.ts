@@ -10,6 +10,17 @@ import type { TipoRegistro } from '../api/tipos'
 /** Con lo que empieza un ejercicio nuevo de una rutina: series y, de repeticiones o de segundos. */
 export type ObjetivoNuevo = { series: number; min: number; max: number }
 
+/** El temporizador de descanso entre series. */
+export type AjustesDelDescanso = {
+  activo: boolean
+  // Lo que dura cada descanso, en segundos (de 15 a 1800).
+  duracion: number
+  vibrar: boolean
+  sonar: boolean
+  // Avisar con la pantalla apagada o fuera de la app (solo en el móvil; en la web no se usa).
+  aviso: boolean
+}
+
 export type Ajustes = {
   // Cómo se calcula el 1RM de un día: la media de las series o la mejor.
   unoRM: 'media' | 'mejor'
@@ -29,6 +40,7 @@ export type Ajustes = {
   // Los días con un color que no es el de la app (1 = lunes … 7 = domingo): el id
   // de un color de la paleta.
   colores: Partial<Record<number, string>>
+  descanso: AjustesDelDescanso
 }
 
 export const POR_DEFECTO: Ajustes = {
@@ -47,6 +59,8 @@ export const POR_DEFECTO: Ajustes = {
   },
   tema: 'sistema',
   colores: {},
+  // Apagado hasta que se active en Ajustes.
+  descanso: { activo: false, duracion: 180, vibrar: true, sonar: true, aviso: true },
 }
 
 const CLAVE = 'training-life.ajustes'
@@ -64,11 +78,13 @@ function leer(): Ajustes {
       ? { peso_reps: { series: objetivo.series, min: objetivo.repsMin, max: objetivo.repsMax } }
       : {}
     // Con lo de por defecto debajo: un ajuste nuevo no está en lo guardado antes, y el
-    // objetivo de cada tipo nuevo tampoco, aunque ya hubiera otros guardados.
+    // objetivo de cada tipo nuevo tampoco, aunque ya hubiera otros guardados; lo mismo con
+    // cada ajuste del descanso.
     return {
       ...POR_DEFECTO,
       ...resto,
       objetivoNuevo: { ...POR_DEFECTO.objetivoNuevo, ...antiguo, ...resto.objetivoNuevo },
+      descanso: { ...POR_DEFECTO.descanso, ...resto.descanso },
     }
   } catch {
     return POR_DEFECTO
