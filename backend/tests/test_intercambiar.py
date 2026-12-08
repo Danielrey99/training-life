@@ -22,6 +22,7 @@ from tests.semana import (
     HOY,
     JUEVES_17,
     LUNES_14,
+    DOMINGO_20,
     LUNES_21,
     MARTES_15,
     SABADO_19,
@@ -108,6 +109,19 @@ def test_intercambiar_con_un_dia_ya_cambiado_a_mano(cliente, ppl):
     assert lo_que_toca(cliente, SABADO_19) == ("excepcion", "Pull", False)
 
 
+def test_se_puede_intercambiar_con_el_domingo_de_esta_semana(cliente, ppl):
+    """El domingo es el último día de la semana de hoy: aún vale. El lunes siguiente ya
+    no (el caso `con-un-dia-de-otra-semana` de los 422).
+    """
+    dejar_planificado(cliente, DOMINGO_20, ppl["Push"])
+
+    respuesta = empezar_intercambiando(cliente, ppl["Push"], DOMINGO_20)
+
+    assert respuesta.status_code == 201, respuesta.text
+    assert lo_que_toca(cliente, HOY) == ("excepcion", "Push", False)
+    assert lo_que_toca(cliente, DOMINGO_20) == ("excepcion", "Pull", False)
+
+
 def test_un_descanso_de_hoy_se_lleva_al_otro_dia(cliente, ppl):
     """Hoy se cambió a descanso: al traer el Leg del viernes, el viernes se queda en
     descanso.
@@ -192,6 +206,17 @@ def test_una_sesion_cancelada_de_hoy_se_borra_y_se_crea_la_nueva(cliente, ppl):
                 " día de hoy en adelante."
             ),
             id="con-un-dia-pasado",
+        ),
+        pytest.param(
+            "Push",
+            LUNES_21,
+            HOY,
+            HOY,
+            (
+                "El lunes 21 de septiembre ya es de otra semana. Solo se puede intercambiar con"
+                " un día de esta semana, hasta el domingo 20 de septiembre."
+            ),
+            id="con-un-dia-de-otra-semana",
         ),
         pytest.param(
             "Leg",
@@ -320,17 +345,23 @@ def test_si_hoy_ya_hay_sesion_da_409_y_el_plan_no_cambia(
 def test_si_lo_adelantado_se_queda_sin_dia_da_409_y_no_se_crea_nada(
     cliente, sesion_bd, ppl, grupo_muscular_id
 ):
-    """El Pull de hoy se hizo el lunes, y se trae el Push del lunes que viene: el Pull
-    se iría a la semana siguiente, y en esta no queda ningún otro día con Pull para
-    la sesión del lunes. Es el 409 de reubicar lo adelantado: ni la sesión nueva ni
-    los días cambiados.
+    """El Pull de hoy se hizo el lunes, y después se ocultó Pull. Al traer a hoy el Leg
+    del viernes, el Pull pasaría al viernes, pero una rutina oculta no puede tener ningún
+    día: la sesión del lunes se queda sin día en esta semana. Es el 409 de reubicar lo
+    adelantado: ni la sesión nueva ni los días cambiados.
+
+    Antes se probaba trayendo el Push del lunes siguiente, que desde que solo se
+    intercambia dentro de la semana es un 422.
     """
     adelantada = hecha(cliente, grupo_muscular_id, LUNES_14, ppl["Pull"], cubre_fecha=HOY)
+    assert cliente.delete(f"/rutinas/{ppl['Pull']}?modo=ocultar").status_code == 204
 
-    respuesta = empezar_intercambiando(cliente, ppl["Push"], LUNES_21)
+    respuesta = empezar_intercambiando(cliente, ppl["Leg"], VIERNES_18)
 
     assert respuesta.status_code == 409, respuesta.text
-    assert respuesta.json()["detail"] == sin_dia_para_ella(LUNES_14, HOY, "Pull", adelantada)
+    assert respuesta.json()["detail"] == sin_dia_para_ella(
+        LUNES_14, HOY, "Pull", adelantada, oculta=True
+    )
     assert cuantas_filas(sesion_bd, ExcepcionDelPlan, Entrenamiento) == (0, 1)
     assert cubre(cliente, adelantada) == HOY.isoformat()
 

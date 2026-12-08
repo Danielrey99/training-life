@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
@@ -21,7 +21,7 @@ from app.schemas import (
     SerieOut,
     SerieUpdate,
 )
-from app.seguimiento import cuenta, es_descartable, esta_cancelada, intercambiar, plazo
+from app.seguimiento import cuenta, es_descartable, esta_cancelada, intercambiar, plazo, sumar
 
 router = APIRouter(prefix="/entrenamientos", tags=["entrenamientos"])
 
@@ -173,6 +173,13 @@ def _validar_intercambio(db: Session, datos: EntrenamientoCreate) -> None:
         detalle = (
             f"El {fecha_en_texto(otro)} ya ha pasado. Solo se puede intercambiar con un día"
             " de hoy en adelante."
+        )
+    elif otro > (domingo := sumar(plazo(hoy())[0], timedelta(days=6))):
+        # Hoy solo ofrece días de esta semana: más allá, un intercambio cambiaría a mano el
+        # plan de un día lejano sin que nadie lo viera.
+        detalle = (
+            f"El {fecha_en_texto(otro)} ya es de otra semana. Solo se puede intercambiar con"
+            f" un día de esta semana, hasta el {fecha_en_texto(domingo)}."
         )
     elif datos.cubre_fecha != datos.fecha:
         detalle = "Al intercambiar, la sesión cuenta como lo que toca hoy."

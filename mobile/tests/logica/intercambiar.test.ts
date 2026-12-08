@@ -18,6 +18,7 @@ import { cuantas_filas, dejar_planificado, todavia_no_ha_llegado } from '../apoy
 import { crearCliente, type Entorno, type RespuestaDeTest } from '../apoyo/cliente'
 import { grupo_muscular_id as grupoMuscular, ppl as montarPpl } from '../apoyo/conftest'
 import {
+  DOMINGO_20,
   HOY,
   JUEVES_17,
   LUNES_14,
@@ -115,6 +116,18 @@ test('intercambiar_con_un_dia_ya_cambiado_a_mano', () => {
   expect(lo_que_toca(SABADO_19)).toEqual(['excepcion', 'Pull', false])
 })
 
+test('se_puede_intercambiar_con_el_domingo_de_esta_semana', () => {
+  // El domingo es el último día de la semana de hoy: aún vale. El lunes siguiente ya no (el
+  // caso `con-un-dia-de-otra-semana` de los 422).
+  dejar_planificado(cliente, DOMINGO_20, ppl.Push)
+
+  const respuesta = empezar_intercambiando(ppl.Push, DOMINGO_20)
+
+  expect(respuesta.status_code).toBe(201)
+  expect(lo_que_toca(HOY)).toEqual(['excepcion', 'Push', false])
+  expect(lo_que_toca(DOMINGO_20)).toEqual(['excepcion', 'Pull', false])
+})
+
 test('un_descanso_de_hoy_se_lleva_al_otro_dia', () => {
   // Hoy se cambió a descanso: al traer el Leg del viernes, el viernes se queda en descanso.
   dejar_planificado(cliente, HOY, null)
@@ -181,6 +194,15 @@ test.each([
     HOY,
     'El lunes 14 de septiembre ya ha pasado. Solo se puede intercambiar con un' +
       ' día de hoy en adelante.',
+  ],
+  [
+    'con-un-dia-de-otra-semana',
+    'Push',
+    LUNES_21,
+    HOY,
+    HOY,
+    'El lunes 21 de septiembre ya es de otra semana. Solo se puede intercambiar con' +
+      ' un día de esta semana, hasta el domingo 20 de septiembre.',
   ],
   [
     'cuenta-otro-dia',
@@ -297,15 +319,22 @@ test.each([
 })
 
 test('si_lo_adelantado_se_queda_sin_dia_da_409_y_no_se_crea_nada', () => {
-  // El Pull de hoy se hizo el lunes, y se trae el Push del lunes que viene: el Pull se iría
-  // a la semana siguiente, y en esta no queda ningún otro día con Pull para la sesión del
-  // lunes. Es el 409 de reubicar lo adelantado: ni la sesión nueva ni los días cambiados.
+  // El Pull de hoy se hizo el lunes, y después se ocultó Pull. Al traer a hoy el Leg del
+  // viernes, el Pull pasaría al viernes, pero una rutina oculta no puede tener ningún día: la
+  // sesión del lunes se queda sin día en esta semana. Es el 409 de reubicar lo adelantado: ni
+  // la sesión nueva ni los días cambiados.
+  //
+  // Antes se probaba trayendo el Push del lunes siguiente, que desde que solo se intercambia
+  // dentro de la semana es un 422.
   const adelantada = hecha(LUNES_14, ppl.Pull, HOY)
+  expect(cliente.delete(`/rutinas/${ppl.Pull}?modo=ocultar`).status_code).toBe(204)
 
-  const respuesta = empezar_intercambiando(ppl.Push, LUNES_21)
+  const respuesta = empezar_intercambiando(ppl.Leg, VIERNES_18)
 
   expect(respuesta.status_code).toBe(409)
-  expect(respuesta.json().detail).toEqual(sin_dia_para_ella(LUNES_14, HOY, 'Pull', adelantada))
+  expect(respuesta.json().detail).toEqual(
+    sin_dia_para_ella(LUNES_14, HOY, 'Pull', adelantada, true),
+  )
   expect(cuantas_filas(entorno.bd, 'excepciones_del_plan', 'entrenamientos')).toEqual([0, 1])
   expect(cubre(cliente, adelantada)).toBe(HOY)
 })

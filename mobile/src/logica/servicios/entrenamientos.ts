@@ -6,6 +6,7 @@ import type { Contexto } from '../contexto'
 import { conflicto, noEncontrado, noValido } from '../fallos'
 import { aCentesimas, aTexto, claveExacta } from '../reglas/centesimas'
 import { cambiosDeSeries, mezclaEnHueco, motivoDeLaFecha } from '../reglas/ediciones'
+import { lunesDe, sumarDiasSinSalirse } from '../reglas/dias'
 import { validarMedidas } from '../reglas/medidas'
 import type { Entrenamiento, Serie } from '../tipos'
 import type {
@@ -226,6 +227,12 @@ function validarIntercambio(ctx: Contexto, datos: EntrenamientoNuevo): void {
     detalle =
       `El ${enTexto(ctx, otro)} ya ha pasado. Solo se puede intercambiar con un día` +
       ' de hoy en adelante.'
+  } else if (otro > sumarDiasSinSalirse(lunesDe(hoy), 6)) {
+    // Hoy solo ofrece días de esta semana: más allá, un intercambio cambiaría a mano el plan de
+    // un día lejano sin que nadie lo viera.
+    detalle =
+      `El ${enTexto(ctx, otro)} ya es de otra semana. Solo se puede intercambiar con` +
+      ` un día de esta semana, hasta el ${enTexto(ctx, sumarDiasSinSalirse(lunesDe(hoy), 6))}.`
   } else if (datos.cubre_fecha !== datos.fecha) {
     detalle = 'Al intercambiar, la sesión cuenta como lo que toca hoy.'
   } else {
