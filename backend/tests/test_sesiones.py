@@ -238,7 +238,10 @@ def test_borrar_con_si_vacia_no_toca_una_sesion_con_series(cliente, grupo_muscul
 def test_borrar_con_si_vacia_una_sesion_que_no_existe_da_404(cliente):
     respuesta = cliente.delete("/entrenamientos/999999", params={"si_vacia": True})
 
-    assert respuesta.status_code == 404
+    assert (respuesta.status_code, respuesta.json()["detail"]) == (
+        404,
+        "Esta sesión ya no existe. Puede que la hayas cancelado o borrado.",
+    )
 
 
 def test_salir_de_un_dia_pasado_registrado_sin_series_lo_deja_sin_hacer(cliente, ppl):

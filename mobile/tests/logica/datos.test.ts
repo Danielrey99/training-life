@@ -26,7 +26,7 @@ import {
   objetivo,
   serie_en,
 } from '../apoyo/ayudas'
-import { AHORA } from '../apoyo/baseNueva'
+import { AHORA, baseNueva } from '../apoyo/baseNueva'
 import {
   ClienteDeTest,
   ZONA,
@@ -451,6 +451,23 @@ const TABLAS_DE_DATOS: [string, string][] = [
   ['sesiones', 'entrenamientos'],
   ['series', 'series'],
 ]
+
+test('las_tablas_de_datos_de_estos_tests_son_todas_las_de_la_base_salvo_las_de_la_app', () => {
+  // Propio del móvil. Con una tabla nueva (una migración v2) fuera de la lista, los tests de
+  // exportar, importar y borrar todo seguirían en verde sin mirarla: hay que añadirla aquí y a
+  // `datos()`. Las de la app: `meta` (la huella de la siembra) y los grupos, que no son de nadie.
+  const bd = baseNueva()
+  const tablas = bd
+    .todas<{ name: string }>(
+      "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+    )
+    .map(({ name }) => name)
+  const deLaApp = ['grupos_musculares', 'meta']
+
+  expect(TABLAS_DE_DATOS.map(([, origen]) => origen.split(' ')[0]).sort()).toEqual(
+    tablas.filter((tabla) => !deLaApp.includes(tabla)).sort(),
+  )
+})
 
 /**
  * Cada fila de las 12 tablas de datos, enteras y con todas sus columnas. De los ejercicios, solo
@@ -2426,34 +2443,31 @@ test('lo_de_hoy_en_la_zona_del_archivo_se_importa_aunque_aqui_sea_manana', () =>
   )
 })
 
-test.each([[null], ['America/New_York']])(
-  'sin_zona_o_con_una_que_no_va_por_delante_mañana_sigue_sin_valer (%s)',
-  (zona) => {
-    // En Nueva York son las 11:30 del 16: no adelanta nada a Madrid (con la de Madrid sería lo
-    // mismo: el mayor de los dos "hoy" sigue siendo el 16).
+test.each([
+  ['sin-zona', null, '2026-09-17', null],
+  // En Nueva York son las 11:30 del 16: no adelanta nada a Madrid (con la de Madrid sería lo
+  // mismo: el mayor de los dos "hoy" sigue siendo el 16).
+  ['nueva-york', 'America/New_York', '2026-09-17', null],
+  // En Tokio ya es el 17, pero no el 18.
+  ['tokio-pasado-manana', 'Asia/Tokyo', '2026-09-18', null],
+  // `exportado_en` lo escribió el mismo reloj que puede estar mal: no cuenta como "hoy" de
+  // quien exportó, en ninguna zona.
+  ['exportado-en-del-futuro', null, '2026-09-17', '2026-09-30T12:00:00+00:00'],
+] as const)(
+  'lo_que_aun_no_ha_llegado_ni_aqui_ni_en_la_zona_del_archivo_no_se_importa (%s)',
+  (_id, zona, dia, exportado_en) => {
     const cliente = reloj_a_las_17_30_del_16_en_madrid(datos())
     const antes = exportado(cliente)
-    const archivo = _con_una_sesion_y_un_periodo_del(clonar(antes), '2026-09-17', zona)
+    const archivo = _con_una_sesion_y_un_periodo_del(clonar(antes), dia, zona)
+    if (exportado_en !== null) archivo.exportado_en = exportado_en
 
     const respuesta = importar(cliente, archivo)
 
     expect(respuesta.status_code).toBe(422)
-    expect(respuesta.json().detail.errores).toEqual(_errores_del_futuro('2026-09-17'))
+    expect(respuesta.json().detail.errores).toEqual(_errores_del_futuro(dia))
     expect(sin_marca(exportado(cliente))).toEqual(sin_marca(antes))
   },
 )
-
-test('con_la_zona_de_tokio_pasado_mañana_sigue_sin_valer', () => {
-  const cliente = reloj_a_las_17_30_del_16_en_madrid(datos())
-  const antes = exportado(cliente)
-  const archivo = _con_una_sesion_y_un_periodo_del(clonar(antes), '2026-09-18', 'Asia/Tokyo')
-
-  const respuesta = importar(cliente, archivo)
-
-  expect(respuesta.status_code).toBe(422)
-  expect(respuesta.json().detail.errores).toEqual(_errores_del_futuro('2026-09-18'))
-  expect(sin_marca(exportado(cliente))).toEqual(sin_marca(antes))
-})
 
 function _ocultar_ejercicio(a: any, dia: string): string {
   a.ejercicios.find((x: any) => x.nombre === 'Remo en máquina vieja').oculto_desde = dia
@@ -2505,44 +2519,38 @@ test.each(OCULTAR)(
   },
 )
 
-test('lo_oculto_en_el_hoy_de_la_zona_del_archivo_se_importa', () => {
-  // Con el mismo «hoy» que los periodos: en Tokio ya es el 17, aquí aún el 16.
-  const cliente = reloj_a_las_17_30_del_16_en_madrid(datos())
-  const archivo = clonar(exportado(cliente))
-  archivo.zona_horaria = 'Asia/Tokyo'
-  _ocultar_rutina(archivo, '2026-09-17')
+test.each([
+  [
+    'ocultada',
+    (a: any) => _ocultar_rutina(a, '2026-09-17'),
+    () => `La rutina «Pull» se ocultó el ${en_texto('2026-09-17')}` + EN_EL_FUTURO,
+  ],
+  [
+    'mostrada',
+    _rutina_mostrada_despues_de_hoy,
+    () => `La rutina «Push» se volvió a mostrar el ${en_texto('2026-09-17')}` + EN_EL_FUTURO,
+  ],
+] as const)(
+  'lo_ocultado_o_mostrado_en_el_hoy_de_la_zona_del_archivo_se_importa (%s)',
+  (_id, cambiar, error) => {
+    // Con el mismo «hoy» que los periodos: en Tokio ya es el 17, y vale; en Nueva York aún es el
+    // 16, como aquí, y no.
+    const cliente = reloj_a_las_17_30_del_16_en_madrid(datos())
+    const archivo = clonar(exportado(cliente))
+    archivo.zona_horaria = 'Asia/Tokyo'
+    cambiar(archivo)
 
-  expect(importar(cliente, archivo).status_code).toBe(200)
+    expect(importar(cliente, archivo).status_code).toBe(200)
 
-  archivo.zona_horaria = 'America/New_York'
-  const antes = exportado(cliente)
-  const respuesta = importar(cliente, archivo)
+    archivo.zona_horaria = 'America/New_York'
+    const antes = exportado(cliente)
+    const respuesta = importar(cliente, archivo)
 
-  expect(respuesta.status_code).toBe(422)
-  expect(respuesta.json().detail.errores).toEqual([
-    `La rutina «Pull» se ocultó el ${en_texto('2026-09-17')}` + EN_EL_FUTURO,
-  ])
-  expect(sin_marca(exportado(cliente))).toEqual(sin_marca(antes))
-})
-
-test('una_rutina_mostrada_en_el_hoy_de_la_zona_del_archivo_se_importa', () => {
-  const cliente = reloj_a_las_17_30_del_16_en_madrid(datos())
-  const archivo = clonar(exportado(cliente))
-  archivo.zona_horaria = 'Asia/Tokyo'
-  _rutina_mostrada_despues_de_hoy(archivo)
-
-  expect(importar(cliente, archivo).status_code).toBe(200)
-
-  archivo.zona_horaria = 'America/New_York'
-  const antes = exportado(cliente)
-  const respuesta = importar(cliente, archivo)
-
-  expect(respuesta.status_code).toBe(422)
-  expect(respuesta.json().detail.errores).toEqual([
-    `La rutina «Push» se volvió a mostrar el ${en_texto('2026-09-17')}` + EN_EL_FUTURO,
-  ])
-  expect(sin_marca(exportado(cliente))).toEqual(sin_marca(antes))
-})
+    expect(respuesta.status_code).toBe(422)
+    expect(respuesta.json().detail.errores).toEqual([error()])
+    expect(sin_marca(exportado(cliente))).toEqual(sin_marca(antes))
+  },
+)
 
 test('un_archivo_de_la_version_2_se_sigue_cargando_sin_tramos_ocultos', () => {
   // La versión 2 no guardaba los tramos en que una rutina estuvo oculta: se carga igual, sin
@@ -2565,21 +2573,6 @@ test('un_archivo_de_la_version_2_se_sigue_cargando_sin_tramos_ocultos', () => {
     .json()
   expect(lunes).toHaveLength(1)
   expect([lunes[0].estado, lunes[0].descanso]).toEqual(['sin_hacer', false])
-})
-
-test('un_exportado_en_del_futuro_no_relaja_las_fechas', () => {
-  // `exportado_en` lo escribió el mismo reloj que puede estar mal: no cuenta como "hoy" de quien
-  // exportó, en ninguna zona.
-  const cliente = reloj_a_las_17_30_del_16_en_madrid(datos())
-  const antes = exportado(cliente)
-  const archivo = _con_una_sesion_y_un_periodo_del(clonar(antes), '2026-09-17', null)
-  archivo.exportado_en = '2026-09-30T12:00:00+00:00'
-
-  const respuesta = importar(cliente, archivo)
-
-  expect(respuesta.status_code).toBe(422)
-  expect(respuesta.json().detail.errores).toEqual(_errores_del_futuro('2026-09-17'))
-  expect(sin_marca(exportado(cliente))).toEqual(sin_marca(antes))
 })
 
 test('con_una_zona_desconocida_el_resto_se_mide_con_el_hoy_de_aqui', () => {

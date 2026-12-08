@@ -103,6 +103,9 @@ test('una_sesion_terminada_admite_mas_series', () => {
   const respuesta = serie_en(cliente, sesion_id, ejercicio_id)
 
   expect(respuesta.status_code).toBe(201)
+  const sesion = cliente.get(`/entrenamientos/${sesion_id}`).json()
+  expect(sesion.series.map((s: any) => s.id)).toEqual([respuesta.json().id])
+  expect(sesion.terminada_en).not.toBeNull()
 })
 
 // --- Una sesión por día --------------------------------------------------
@@ -267,6 +270,9 @@ test('borrar_con_si_vacia_una_sesion_que_no_existe_da_404', () => {
   const respuesta = cliente.delete('/entrenamientos/999999', { params: { si_vacia: true } })
 
   expect(respuesta.status_code).toBe(404)
+  expect(respuesta.json()).toEqual({
+    detail: 'Esta sesión ya no existe. Puede que la hayas cancelado o borrado.',
+  })
 })
 
 test('salir_de_un_dia_pasado_registrado_sin_series_lo_deja_sin_hacer', () => {

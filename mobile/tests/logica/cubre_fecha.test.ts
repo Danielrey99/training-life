@@ -67,7 +67,10 @@ test('sin_cubre_fecha_la_sesion_no_cuenta_para_ningun_dia', () => {
 test('lo_del_lunes_se_recupera_hasta_el_domingo', () => {
   const { cliente, ppl } = semana()
 
-  expect(sesion(cliente, DOMINGO_13, ppl.Push, LUNES_7).status_code).toBe(201)
+  const respuesta = sesion(cliente, DOMINGO_13, ppl.Push, LUNES_7)
+
+  esperar_estado(respuesta, 201)
+  expect(respuesta.json().cubre_fecha).toBe(LUNES_7)
 })
 
 test('el_lunes_siguiente_ya_no_se_recupera_lo_del_lunes_anterior', () => {
@@ -88,7 +91,10 @@ test('se_adelanta_desde_el_lunes_de_la_misma_semana', () => {
   // la mueve atrás; el importador).
   const { cliente, ppl } = semana()
 
-  expect(sesion(cliente, LUNES_14, ppl.Leg, VIERNES_18).status_code).toBe(201)
+  const respuesta = sesion(cliente, LUNES_14, ppl.Leg, VIERNES_18)
+
+  esperar_estado(respuesta, 201)
+  expect(respuesta.json().cubre_fecha).toBe(VIERNES_18)
 })
 
 test('no_se_adelanta_lo_de_la_semana_siguiente', () => {
@@ -119,7 +125,10 @@ test('un_dia_cambiado_a_mano_se_adelanta_con_su_rutina_nueva', () => {
   const respuesta = cliente.put(`/plan/excepciones/${JUEVES_17}`, { json: { rutina_id: ppl.Push } })
   esperar_estado(respuesta, 200)
 
-  expect(sesion(cliente, HOY, ppl.Push, JUEVES_17).status_code).toBe(201)
+  const adelantada = sesion(cliente, HOY, ppl.Push, JUEVES_17)
+
+  esperar_estado(adelantada, 201)
+  expect(adelantada.json().cubre_fecha).toBe(JUEVES_17)
 })
 
 // --- Días que no se pueden contar ----------------------------------------

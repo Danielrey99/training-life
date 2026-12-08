@@ -263,6 +263,39 @@ def test_un_hueco_no_se_muestra_ni_cambia_sus_comodines_por_la_ruta_de_otra_ruti
     assert filas_de_comodines(sesion_bd, hueco).keys() == {ejercicios["Fondos"]}
 
 
+@pytest.mark.parametrize("modo", ["ocultar", "definitivo"])
+def test_un_hueco_con_series_no_se_oculta_ni_borra_por_la_ruta_de_otra_rutina(
+    cliente, ejercicios, modo
+):
+    """Con `modo`, el borrado se lleva las series y la sesión que se vacía: si la ruta
+    no se comprobara antes, desde Pull se perdería el historial de Push. 404, y el hueco,
+    su serie y su sesión siguen como estaban.
+    """
+    push = crear_rutina(cliente, "Push")
+    pull = crear_rutina(cliente, "Pull")
+    hueco = hueco_creado(cliente, push, ejercicios["Press"])
+    sesion = entrenar(cliente, "2026-09-01", push).json()["id"]
+    serie = cliente.post(
+        f"/entrenamientos/{sesion}/series",
+        json={
+            "ejercicio_id": ejercicios["Press"],
+            "slot_id": hueco["id"],
+            "numero_serie": 1,
+            "peso": 60,
+            "repeticiones": 8,
+        },
+    ).json()
+
+    respuesta = cliente.delete(f"/rutinas/{pull}/slots/{hueco['id']}", params={"modo": modo})
+
+    assert (respuesta.status_code, respuesta.json()["detail"]) == (
+        404,
+        "Ese ejercicio no está en esta rutina.",
+    )
+    assert cliente.get(f"/rutinas/{push}").json()["slots"] == [hueco]
+    assert cliente.get(f"/entrenamientos/{sesion}").json()["series"] == [serie]
+
+
 # --- POST: con sus comodines --------------------------------------------------
 
 

@@ -276,6 +276,39 @@ test('un_hueco_no_se_muestra_ni_cambia_sus_comodines_por_la_ruta_de_otra_rutina'
   expect(Object.keys(filas_de_comodines(hueco)).map(Number)).toEqual([ejercicios.Fondos])
 })
 
+test.each([['ocultar'], ['definitivo']])(
+  'un_hueco_con_series_no_se_oculta_ni_borra_por_la_ruta_de_otra_rutina (%s)',
+  (modo) => {
+    // Con `modo`, el borrado se lleva las series y la sesión que se vacía: si la ruta no se
+    // comprobara antes, desde Pull se perdería el historial de Push. 404, y el hueco, su serie
+    // y su sesión siguen como estaban.
+    const push = crear_rutina(cliente, 'Push')
+    const pull = crear_rutina(cliente, 'Pull')
+    const hueco = hueco_creado(push, ejercicios.Press)
+    const sesion = entrenar(cliente, '2026-09-01', push).json().id
+    const serie = cliente
+      .post(`/entrenamientos/${sesion}/series`, {
+        json: {
+          ejercicio_id: ejercicios.Press,
+          slot_id: hueco.id,
+          numero_serie: 1,
+          peso: 60,
+          repeticiones: 8,
+        },
+      })
+      .json()
+
+    const respuesta = cliente.delete(`/rutinas/${pull}/slots/${hueco.id}`, { params: { modo } })
+
+    expect([respuesta.status_code, respuesta.json().detail]).toEqual([
+      404,
+      'Ese ejercicio no está en esta rutina.',
+    ])
+    expect(cliente.get(`/rutinas/${push}`).json().slots).toEqual([hueco])
+    expect(cliente.get(`/entrenamientos/${sesion}`).json().series).toEqual([serie])
+  },
+)
+
 // --- POST: con sus comodines --------------------------------------------------
 
 test('un_hueco_nuevo_se_crea_con_sus_comodines_en_el_orden_enviado', () => {

@@ -12,7 +12,7 @@ from datetime import date, time
 
 import pytest
 
-from tests.ayudas import crear_programa, crear_rutina, entrenar
+from tests.ayudas import crear_programa, crear_rutina, entrenar, todavia_no_ha_llegado
 
 DIA_EN_MADRID = date(2026, 9, 16)
 DIA_EN_TOKIO = date(2026, 9, 17)
@@ -49,8 +49,10 @@ def test_una_sesion_del_dia_siguiente_de_madrid_se_apunta_si_en_esa_zona_ya_ha_l
     cliente, a_las_23_30_en_madrid
 ):
     sin_cabecera = entrenar(cliente, DIA_EN_TOKIO)
-    assert sin_cabecera.status_code == 422
-    assert "todavía no ha llegado" in sin_cabecera.json()["detail"]
+    assert (sin_cabecera.status_code, sin_cabecera.json()["detail"]) == (
+        422,
+        todavia_no_ha_llegado(DIA_EN_TOKIO),
+    )
 
     respuesta = entrenar_con(cliente, DIA_EN_TOKIO, TOKIO)
 
@@ -125,13 +127,17 @@ def test_importar_mide_lo_que_no_ha_llegado_con_el_dia_de_la_zona_de_quien_pide(
     archivo["entrenamientos"][0]["fecha"] = DIA_EN_TOKIO.isoformat()
 
     desde_madrid = cliente.post("/datos/importar", json=archivo)
-    desde_tokio = cliente.post("/datos/importar", json=archivo, headers=TOKIO)
 
     assert desde_madrid.status_code == 422, desde_madrid.text
     assert desde_madrid.json()["detail"]["errores"] == [
         "La sesión del jueves 17 de septiembre es de un día que todavía no ha llegado."
         " Comprueba la fecha del teléfono o del ordenador que hizo la copia."
     ]
+    [sesion] = cliente.get("/entrenamientos").json()
+    assert sesion["fecha"] == DIA_EN_MADRID.isoformat()
+
+    desde_tokio = cliente.post("/datos/importar", json=archivo, headers=TOKIO)
+
     assert desde_tokio.status_code == 200, desde_tokio.text
     [sesion] = cliente.get("/entrenamientos").json()
     assert sesion["fecha"] == DIA_EN_TOKIO.isoformat()

@@ -230,6 +230,48 @@ describe('compartirTusDatos', () => {
     expect(existsSync(destino())).toBe(true)
   })
 
+  test('si_el_volcado_falla_a_medias_se_borra_lo_escrito_y_se_comparte_el_archivo_tal_cual', async () => {
+    const a = cargar()
+    const base = abierta()
+    a.abrir.mockReturnValue(base)
+    a.arrancar()
+    const ejecutar = base.bd.ejecutar.bind(base.bd)
+    jest.spyOn(base.bd, 'ejecutar').mockImplementation((sql, ...params) => {
+      if (!sql.startsWith('VACUUM')) return ejecutar(sql, ...params)
+      writeFileSync(destino(), 'a medias')
+      throw new Error('disco lleno')
+    })
+
+    await a.compartirTusDatos()
+
+    // Lo escrito a medias se quita: la copia del `.db` no escribe encima de un archivo.
+    expect(existsSync(destino())).toBe(false)
+    expect(a.copiados.map(([de, a]) => [de, a.replace(/\\/g, '/')])).toEqual([
+      [`file://${RUTA}`, `file://${destino()}`],
+    ])
+    expect(a.compartir).toHaveBeenCalledTimes(1)
+  })
+
+  test('dentro_de_una_transaccion_no_se_vuelca_y_se_comparte_el_archivo_tal_cual', async () => {
+    const a = cargar()
+    const base = abierta()
+    a.abrir.mockReturnValue(base)
+    a.arrancar()
+    const vacuum = jest.spyOn(base.bd, 'ejecutar')
+
+    let compartido!: Promise<void>
+    base.bd.transaccion(() => {
+      compartido = a.compartirTusDatos()
+    })
+    await compartido
+
+    expect(vacuum).not.toHaveBeenCalledWith('VACUUM INTO ?', expect.anything())
+    expect(a.copiados.map(([de, a]) => [de, a.replace(/\\/g, '/')])).toEqual([
+      [`file://${RUTA}`, `file://${destino()}`],
+    ])
+    expect(a.compartir).toHaveBeenCalledTimes(1)
+  })
+
   test('sin_poder_abrir_la_base_comparte_el_archivo_tal_cual_desde_su_sitio', async () => {
     const a = cargar()
     a.abrir.mockImplementation(() => {

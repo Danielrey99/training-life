@@ -8,22 +8,11 @@
  * llamada y se queda con lo leído.
  */
 import type * as ModuloDeAjustes from '../../src/utiles/ajustes'
+import { almacen } from '../apoyo/almacen'
 
 jest.mock('react-native', () => jest.requireActual('../apoyo/reactNative').falso)
 
 const CLAVE = 'training-life.ajustes'
-
-/** Un `localStorage` en memoria, con lo guardado a la vista. */
-function almacen(inicial: Record<string, string> = {}) {
-  const guardado = new Map(Object.entries(inicial))
-  return {
-    guardado,
-    getItem: (clave: string) => guardado.get(clave) ?? null,
-    setItem: (clave: string, valor: string) => {
-      guardado.set(clave, valor)
-    },
-  }
-}
 
 type ReactNativeFalso = {
   Appearance: { getColorScheme: () => string; cambiosDelSistema: (() => void)[] }

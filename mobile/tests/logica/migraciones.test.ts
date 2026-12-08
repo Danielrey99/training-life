@@ -343,10 +343,19 @@ test.each([
   [
     'un error de SQL',
     (bd: Bd) => `${rehacerIgual(bd, 'series')}\nINSERT INTO no_existe VALUES (1);`,
+    /^no such table: no_existe$/,
   ],
-  ['la red de filas', () => 'DELETE FROM series;'],
-  ['la red de claves ajenas', () => 'DELETE FROM entrenamientos;'],
-])('las_claves_ajenas_vuelven_a_encenderse_si_un_paso_sin_ellas_falla (%s)', (_, sql) => {
+  [
+    'la red de filas',
+    () => 'DELETE FROM series;',
+    /^La puesta al día a la versión 2 deja la tabla series con 0 filas de \d+\.$/,
+  ],
+  [
+    'la red de claves ajenas',
+    () => 'DELETE FROM entrenamientos;',
+    /^La puesta al día a la versión 2 deja \d+ filas de series sin su entrenamientos\.$/,
+  ],
+])('las_claves_ajenas_vuelven_a_encenderse_si_un_paso_sin_ellas_falla (%s)', (_, sql, mensaje) => {
   const bd = baseV1ConDatos()
   const volcado = volcar(bd)
   const esquema = esquemaEntero(bd)
@@ -356,7 +365,7 @@ test.each([
       V1,
       { version: 2, sinClavesAjenas: true, pierdeAProposito: ['entrenamientos'], sql: sql(bd) },
     ]),
-  ).toThrow()
+  ).toThrow(mensaje)
 
   // `expectIntacta` mira también que vuelvan a estar encendidas.
   expectIntacta(bd, volcado, esquema)
@@ -510,6 +519,11 @@ test.each([
   ],
   // Ni el `CASE … END` de una sentencia normal.
   ['UPDATE b SET x = CASE WHEN x > 0 THEN 1 END;\nEND;'],
+  // Ni una cabecera de disparador que acaba sin `BEGIN`: el cuerpo del disparador de después
+  // no empieza en ella.
+  [
+    'CREATE TRIGGER b_mal AFTER INSERT ON b;\nCOMMIT;\nCREATE TRIGGER b_bien AFTER INSERT ON b BEGIN SELECT 1; END;',
+  ],
 ])('comprobar_paso_rechaza_un_end_suelto_que_cierra_la_transaccion (%s)', (sql) => {
   expect(lanzado(() => comprobarPaso(conDelante(sql)))).toMatchObject({
     name: 'MigracionPeligrosa',
@@ -546,7 +560,8 @@ test('un_end_suelto_no_deja_la_base_a_medias', () => {
   const bd = abrirBdNode()
   aplicarMigraciones(bd, PRUEBA.slice(0, 1))
 
-  expect(() =>
+  // Se rechaza antes de escribir nada: ni siquiera se crea `b`.
+  const error = lanzado(() =>
     aplicarMigraciones(bd, [
       PRUEBA[0],
       {
@@ -554,17 +569,20 @@ test('un_end_suelto_no_deja_la_base_a_medias', () => {
         sql: 'CREATE TABLE b (x INTEGER) STRICT; END; INSERT INTO no_existe VALUES (1);',
       },
     ]),
-  ).toThrow()
+  )
+
+  expect(error).toBeInstanceOf(MigracionPeligrosa)
+  expect((error as Error).message).toBe('El paso 2 abre o cierra una transacción (END).')
 
   expect(tablas(bd)).toEqual(['a'])
   expect(versionDeLaBase(bd)).toBe(1)
 })
 
-// Fallo conocido de `sinCuerposDeDisparadores` (src/logica/bd/migraciones.ts): toma cualquier
-// `TRIGGER` detrás de un `CREATE` como el principio de un disparador y, si no encuentra su
-// `BEGIN`, se come todo lo que va detrás. SQLite admite `trigger` como nombre de columna sin
-// comillas, así que una tabla o un índice con esa columna esconde un `COMMIT;` o un `END;`
-// sueltos, y con ellos vuelve el paso a medias de `un_end_suelto_no_deja_la_base_a_medias`.
+// Fallo que ya ocurrió en `sinCuerposDeDisparadores` (src/logica/bd/migraciones.ts): tomaba
+// cualquier `TRIGGER` detrás de un `CREATE` como el principio de un disparador y, si no
+// encontraba su `BEGIN`, se comía todo lo que iba detrás. SQLite admite `trigger` como nombre de
+// columna sin comillas, así que una tabla o un índice con esa columna escondía un `COMMIT;` o un
+// `END;` sueltos, y con ellos volvía el paso a medias de `un_end_suelto_no_deja_la_base_a_medias`.
 test.each([
   ['CREATE TABLE b2 (trigger INTEGER) STRICT; COMMIT;'],
   ['CREATE INDEX ix_b_x ON b (x) WHERE x > 0; CREATE TABLE b2 (trigger INTEGER) STRICT; END;'],

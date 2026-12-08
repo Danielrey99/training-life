@@ -97,7 +97,11 @@ test('terminar_lanza_un_422_con_todos_los_errores', () => {
   }
   expect(fallo).toBeInstanceOf(FalloDeLaApp)
   expect((fallo as FalloDeLaApp).estado).toBe(422)
-  expect((fallo as FalloDeLaApp).detalle).toHaveLength(2)
+  // Los dos, en el orden en que se apuntaron: el 422 no se queda con el primero.
+  expect((fallo as FalloDeLaApp).detalle).toEqual([
+    { type: 'missing', loc: ['body', 'a'], msg: 'Field required' },
+    { type: 'int_parsing', loc: ['body', 'b'], msg: NO_ENTERO_EN_TEXTO },
+  ])
 })
 
 test('terminar_sin_errores_no_lanza', () => {

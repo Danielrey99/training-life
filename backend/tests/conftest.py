@@ -189,7 +189,8 @@ def grupo_muscular_id(cliente: TestClient) -> int:
 @pytest.fixture
 def sesion_bd():
     """Acceso directo a la base, para montar situaciones que la API no permite
-    crear (por ejemplo, dos sesiones el mismo día, para probar las restricciones).
+    crear (por ejemplo, una sesión que mezcla dos ejercicios en un hueco, como las de
+    antes de esa regla) y para comprobar lo que de verdad quedó guardado.
     """
     from app.database import SessionLocal
 

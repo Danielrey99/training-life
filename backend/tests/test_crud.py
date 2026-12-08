@@ -246,10 +246,11 @@ def test_editar_un_hueco_cambia_su_ejercicio_y_su_objetivo(cliente, grupo_muscul
         f"/rutinas/{rutina_id}/slots/{slot_id}", json=_hueco(maquina, series=3, reps=(8, 12))
     )
 
-    assert respuesta.status_code == 200
-    hueco = respuesta.json()
-    assert hueco["ejercicio_principal"]["nombre"] == "Press en máquina"
-    assert (hueco["series_objetivo"], hueco["reps_min"], hueco["reps_max"]) == (3, 8, 12)
+    assert respuesta.status_code == 200, respuesta.text
+    [guardado] = cliente.get(f"/rutinas/{rutina_id}").json()["slots"]
+    assert guardado == respuesta.json()
+    assert guardado["ejercicio_principal"]["nombre"] == "Press en máquina"
+    assert (guardado["series_objetivo"], guardado["reps_min"], guardado["reps_max"]) == (3, 8, 12)
 
 
 @pytest.mark.parametrize("orden", [1, 2, 3, 101])
@@ -457,8 +458,8 @@ def _series_de(cliente, sesion) -> list[dict]:
 
 
 def _mezcla(cuantas, anterior, nuevo) -> str:
-    """El 409 de mezclar, para los tests que no fijan el texto (lo fijan, literal, los
-    dos primeros de abajo).
+    """El 409 de mezclar, para los tests que no fijan el texto (lo fija, literal, el
+    primero de abajo).
     """
     las, esas = (
         ("la serie", "esa serie") if cuantas == 1 else (f"las {cuantas} series", "esas series")
@@ -469,41 +470,31 @@ def _mezcla(cuantas, anterior, nuevo) -> str:
     )
 
 
+@pytest.mark.parametrize(
+    "cuantas, las, esas",
+    [(1, "la serie", "esa serie"), (3, "las 3 series", "esas series")],
+    ids=["una", "varias"],
+)
 def test_no_se_apunta_una_serie_de_otro_ejercicio_en_un_hueco_que_ya_tiene_series(
-    cliente, abdominales
+    cliente, abdominales, cuantas, las, esas
 ):
-    """Con la serie del crunch apuntada, la plancha (comodín del mismo hueco) ya no
-    cabe en esa sesión: 409 con el texto que enseña la web, y no se guarda.
+    """Con las series del crunch apuntadas, la plancha (comodín del mismo hueco) ya no
+    cabe en esa sesión: 409 con el texto que enseña la web, que cuenta las series en
+    singular o en plural, y no se guarda.
     """
     e = abdominales
     sesion = e.sesion()
-    [crunch] = _apuntadas(cliente, sesion, e.crunch, e.a, 1)
+    apuntadas = _apuntadas(cliente, sesion, e.crunch, e.a, cuantas)
 
-    respuesta = _apuntar(cliente, sesion, e.plancha, e.a, numero=2)
-
-    assert respuesta.status_code == 409, respuesta.text
-    assert respuesta.json()["detail"] == (
-        "Esta sesión ya tiene la serie de «Crunch en polea alta» en ese ejercicio de la rutina,"
-        " y en cada uno se hace un solo ejercicio por sesión. Borra antes esa serie para"
-        " apuntar «Plancha con lastre»."
-    )
-    assert _series_de(cliente, sesion) == [crunch]
-
-
-def test_el_409_de_mezclar_cuenta_las_series_en_plural(cliente, abdominales):
-    e = abdominales
-    sesion = e.sesion()
-    _apuntadas(cliente, sesion, e.crunch, e.a, 3)
-
-    respuesta = _apuntar(cliente, sesion, e.plancha, e.a, numero=4)
+    respuesta = _apuntar(cliente, sesion, e.plancha, e.a, numero=cuantas + 1)
 
     assert respuesta.status_code == 409, respuesta.text
     assert respuesta.json()["detail"] == (
-        "Esta sesión ya tiene las 3 series de «Crunch en polea alta» en ese ejercicio de la rutina,"
-        " y en cada uno se hace un solo ejercicio por sesión. Borra antes esas series para"
+        f"Esta sesión ya tiene {las} de «Crunch en polea alta» en ese ejercicio de la rutina,"
+        f" y en cada uno se hace un solo ejercicio por sesión. Borra antes {esas} para"
         " apuntar «Plancha con lastre»."
     )
-    assert len(_series_de(cliente, sesion)) == 3
+    assert _series_de(cliente, sesion) == apuntadas
 
 
 def test_el_mismo_hueco_admite_otro_ejercicio_en_otra_sesion(cliente, abdominales):

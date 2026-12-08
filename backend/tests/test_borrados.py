@@ -465,6 +465,10 @@ def test_en_una_rutina_oculta_no_se_puede_editar_nada(cliente, grupo_muscular_id
 
     respuestas = [
         cliente.put(f"/rutinas/{rutina_id}", json={"nombre": "Pull"}),
+        # Ordenar también es editar, aunque el nombre y el orden lleguen como están.
+        cliente.put(
+            f"/rutinas/{rutina_id}", json={"nombre": antes["nombre"], "slot_ids": [slot_id]}
+        ),
         cliente.post(f"/rutinas/{rutina_id}/slots", json=hueco),
         cliente.put(f"/rutinas/{rutina_id}/slots/{slot_id}", json=hueco),
     ]
@@ -752,25 +756,41 @@ def test_una_serie_no_se_puede_mover_a_otro_hueco_oculto(cliente, grupo_muscular
     assert series_de(cliente, entrenamiento_id) == [serie]
 
 
-def test_una_serie_de_un_hueco_oculto_se_puede_corregir_sin_cambiarle_el_hueco(
-    cliente, grupo_muscular_id
+@pytest.mark.parametrize("que", ["hueco", "ejercicio", "rutina"])
+def test_una_serie_ya_apuntada_se_corrige_aunque_se_haya_ocultado_lo_que_usa(
+    cliente, grupo_muscular_id, que
 ):
-    """Corregir lo que ya se apuntó no es elegir nada nuevo: el hueco oculto que la
-    serie ya tenía no estorba.
+    """Corregir lo que ya se apuntó no es elegir nada nuevo: el hueco, el ejercicio o
+    la rutina ocultos después no estorban, con el mismo hueco y el mismo ejercicio. El
+    README promete que una sesión terminada admite series corregidas "para poder editar
+    un día ya pasado", y ocultar promete conservar el historial.
     """
     ejercicio_id = crear_ejercicio(cliente, grupo_muscular_id)
     rutina_id, slot_id = crear_rutina_con_hueco(cliente, ejercicio_id)
     entrenamiento_id = registrar_serie(cliente, rutina_id, slot_id, ejercicio_id)
-    [serie] = cliente.get(f"/entrenamientos/{entrenamiento_id}").json()["series"]
-    ocultar(cliente, f"/rutinas/{rutina_id}/slots/{slot_id}")
+    [serie] = series_de(cliente, entrenamiento_id)
+    ocultar(
+        cliente,
+        {
+            "hueco": f"/rutinas/{rutina_id}/slots/{slot_id}",
+            "ejercicio": f"/ejercicios/{ejercicio_id}",
+            "rutina": f"/rutinas/{rutina_id}",
+        }[que],
+    )
 
     respuesta = cliente.put(
         f"/entrenamientos/{entrenamiento_id}/series/{serie['id']}",
         json=cuerpo_serie(ejercicio_id, slot_id, repeticiones=6),
     )
 
-    assert respuesta.status_code == 200
-    assert respuesta.json()["repeticiones"] == 6
+    assert respuesta.status_code == 200, respuesta.text
+    [guardada] = series_de(cliente, entrenamiento_id)
+    assert (guardada["id"], guardada["slot_id"], guardada["ejercicio_id"]) == (
+        serie["id"],
+        slot_id,
+        ejercicio_id,
+    )
+    assert (serie["repeticiones"], guardada["repeticiones"]) == (10, 6)
 
 
 def test_en_un_hueco_oculto_una_serie_se_corrige_a_su_comodin_pero_no_a_otro_ejercicio(
@@ -800,27 +820,6 @@ def test_en_un_hueco_oculto_una_serie_se_corrige_a_su_comodin_pero_no_a_otro_eje
     corregida = cliente.put(ruta, json=cuerpo_serie(maquina, slot_id, peso=50, repeticiones=10))
     assert corregida.status_code == 200, corregida.text
     assert (corregida.json()["ejercicio_id"], corregida.json()["slot_id"]) == (maquina, slot_id)
-
-
-def test_se_puede_corregir_una_serie_ya_registrada_de_un_ejercicio_oculto(
-    cliente, grupo_muscular_id
-):
-    """El README promete que una sesión terminada admite series corregidas "para
-    poder editar un día ya pasado", y ocultar promete conservar el historial.
-    """
-    ejercicio_id = crear_ejercicio(cliente, grupo_muscular_id)
-    rutina_id, slot_id = crear_rutina_con_hueco(cliente, ejercicio_id)
-    entrenamiento_id = registrar_serie(cliente, rutina_id, slot_id, ejercicio_id)
-    [serie] = cliente.get(f"/entrenamientos/{entrenamiento_id}").json()["series"]
-    ocultar(cliente, f"/ejercicios/{ejercicio_id}")
-
-    respuesta = cliente.put(
-        f"/entrenamientos/{entrenamiento_id}/series/{serie['id']}",
-        json=cuerpo_serie(ejercicio_id, slot_id, repeticiones=12),
-    )
-
-    assert respuesta.status_code == 200
-    assert respuesta.json()["repeticiones"] == 12
 
 
 def test_se_pueden_editar_las_notas_de_un_dia_cuya_rutina_se_oculto_despues(

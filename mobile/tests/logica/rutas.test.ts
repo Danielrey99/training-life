@@ -259,6 +259,7 @@ test('un_parametro_null_de_la_consulta_no_viaja', () => {
   const respuesta = cliente.delete('/ejercicios/999999', { params: { modo: null } })
 
   expect(respuesta.status_code).toBe(404)
+  expect(respuesta.json()).toEqual({ detail: EJERCICIO_YA_NO_EXISTE })
 })
 
 // --- 422 del cuerpo ----------------------------------------------------------

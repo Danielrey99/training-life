@@ -645,10 +645,14 @@ test('ocultar_un_programa_que_no_esta_activo_no_desactiva_el_activo', () => {
 })
 
 test('un_programa_que_nunca_estuvo_activo_se_borra_directo', () => {
-  const programa = crear_programa(cliente, { dias: [[1, crear_rutina(cliente)]] })
+  // Sin `modo`, y con sus días: se van sus días, pero no la rutina que estaba en ellos.
+  const rutina = crear_rutina(cliente)
+  const programa = crear_programa(cliente, { dias: [[1, rutina]] })
 
   expect(cliente.delete(`/programas/${programa.id}`).status_code).toBe(204)
   expect(cliente.get(`/programas/${programa.id}`).status_code).toBe(404)
+  expect(contar(bd, 'programa_dias')).toBe(0)
+  expect(cliente.get(`/rutinas/${rutina}`).status_code).toBe(200)
 })
 
 test('borrar_en_definitivo_un_programa_se_lleva_sus_dias_y_periodos', () => {

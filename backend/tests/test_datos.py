@@ -2296,9 +2296,7 @@ def test_un_json_mal_formado_en_otro_endpoint_sigue_dando_el_422_de_fastapi(clie
     )
 
     assert respuesta.status_code == 422
-    detalle = respuesta.json()["detail"]
-    assert isinstance(detalle, list)
-    assert any(fallo["type"] == "json_invalid" for fallo in detalle)
+    assert [fallo["type"] for fallo in respuesta.json()["detail"]] == ["json_invalid"]
 
 
 # --- La zona horaria del archivo ---------------------------------------------
@@ -2357,33 +2355,33 @@ def test_lo_de_hoy_en_la_zona_del_archivo_se_importa_aunque_aqui_sea_manana(
     )
 
 
-@pytest.mark.parametrize("zona", [None, "America/New_York"])
-def test_sin_zona_o_con_una_que_no_va_por_delante_mañana_sigue_sin_valer(
-    cliente, datos, a_las_17_30_del_16_en_madrid, zona
+@pytest.mark.parametrize(
+    "zona, dia, exportado_en",
+    [
+        (None, "2026-09-17", None),
+        # En Nueva York son las 11:30 del 16: no adelanta nada a Madrid (con la de
+        # Madrid sería lo mismo: el mayor de los dos "hoy" sigue siendo el 16).
+        ("America/New_York", "2026-09-17", None),
+        # En Tokio ya es el 17, pero no el 18.
+        ("Asia/Tokyo", "2026-09-18", None),
+        # `exportado_en` lo escribió el mismo reloj que puede estar mal: no cuenta como
+        # "hoy" de quien exportó, en ninguna zona.
+        (None, "2026-09-17", "2026-09-30T12:00:00+00:00"),
+    ],
+    ids=["sin-zona", "nueva-york", "tokio-pasado-manana", "exportado-en-del-futuro"],
+)
+def test_lo_que_aun_no_ha_llegado_ni_aqui_ni_en_la_zona_del_archivo_no_se_importa(
+    cliente, datos, a_las_17_30_del_16_en_madrid, zona, dia, exportado_en
 ):
-    """En Nueva York son las 11:30 del 16: no adelanta nada a Madrid (con la de
-    Madrid sería lo mismo: el mayor de los dos "hoy" sigue siendo el 16).
-    """
     antes = exportado(cliente)
-    archivo = _con_una_sesion_y_un_periodo_del(copy.deepcopy(antes), "2026-09-17", zona)
+    archivo = _con_una_sesion_y_un_periodo_del(copy.deepcopy(antes), dia, zona)
+    if exportado_en is not None:
+        archivo["exportado_en"] = exportado_en
 
     respuesta = importar(cliente, archivo)
 
     assert respuesta.status_code == 422, respuesta.text
-    assert respuesta.json()["detail"]["errores"] == _errores_del_futuro("2026-09-17")
-    assert sin_marca(exportado(cliente)) == sin_marca(antes)
-
-
-def test_con_la_zona_de_tokio_pasado_mañana_sigue_sin_valer(
-    cliente, datos, a_las_17_30_del_16_en_madrid
-):
-    antes = exportado(cliente)
-    archivo = _con_una_sesion_y_un_periodo_del(copy.deepcopy(antes), "2026-09-18", "Asia/Tokyo")
-
-    respuesta = importar(cliente, archivo)
-
-    assert respuesta.status_code == 422, respuesta.text
-    assert respuesta.json()["detail"]["errores"] == _errores_del_futuro("2026-09-18")
+    assert respuesta.json()["detail"]["errores"] == _errores_del_futuro(dia)
     assert sin_marca(exportado(cliente)) == sin_marca(antes)
 
 
@@ -2433,13 +2431,29 @@ def test_algo_oculto_desde_un_dia_que_no_ha_llegado_no_se_importa(cliente, datos
     assert sin_marca(exportado(cliente)) == sin_marca(antes)
 
 
-def test_lo_oculto_en_el_hoy_de_la_zona_del_archivo_se_importa(
-    cliente, datos, a_las_17_30_del_16_en_madrid
+@pytest.mark.parametrize(
+    "cambiar, error",
+    [
+        (
+            lambda a: _ocultar_rutina(a, "2026-09-17"),
+            f"La rutina «Pull» se ocultó el {en_texto('2026-09-17')}" + EN_EL_FUTURO,
+        ),
+        (
+            _rutina_mostrada_despues_de_hoy,
+            f"La rutina «Push» se volvió a mostrar el {en_texto('2026-09-17')}" + EN_EL_FUTURO,
+        ),
+    ],
+    ids=["ocultada", "mostrada"],
+)
+def test_lo_ocultado_o_mostrado_en_el_hoy_de_la_zona_del_archivo_se_importa(
+    cliente, datos, a_las_17_30_del_16_en_madrid, cambiar, error
 ):
-    """Con el mismo «hoy» que los periodos: en Tokio ya es el 17, aquí aún el 16."""
+    """Con el mismo «hoy» que los periodos: en Tokio ya es el 17, y vale; en Nueva York
+    aún es el 16, como aquí, y no.
+    """
     archivo = copy.deepcopy(exportado(cliente))
     archivo["zona_horaria"] = "Asia/Tokyo"
-    _ocultar_rutina(archivo, "2026-09-17")
+    cambiar(archivo)
 
     assert importar(cliente, archivo).status_code == 200
 
@@ -2448,29 +2462,7 @@ def test_lo_oculto_en_el_hoy_de_la_zona_del_archivo_se_importa(
     respuesta = importar(cliente, archivo)
 
     assert respuesta.status_code == 422, respuesta.text
-    assert respuesta.json()["detail"]["errores"] == [
-        f"La rutina «Pull» se ocultó el {en_texto('2026-09-17')}" + EN_EL_FUTURO
-    ]
-    assert sin_marca(exportado(cliente)) == sin_marca(antes)
-
-
-def test_una_rutina_mostrada_en_el_hoy_de_la_zona_del_archivo_se_importa(
-    cliente, datos, a_las_17_30_del_16_en_madrid
-):
-    archivo = copy.deepcopy(exportado(cliente))
-    archivo["zona_horaria"] = "Asia/Tokyo"
-    _rutina_mostrada_despues_de_hoy(archivo)
-
-    assert importar(cliente, archivo).status_code == 200
-
-    archivo["zona_horaria"] = "America/New_York"
-    antes = exportado(cliente)
-    respuesta = importar(cliente, archivo)
-
-    assert respuesta.status_code == 422, respuesta.text
-    assert respuesta.json()["detail"]["errores"] == [
-        f"La rutina «Push» se volvió a mostrar el {en_texto('2026-09-17')}" + EN_EL_FUTURO
-    ]
+    assert respuesta.json()["detail"]["errores"] == [error]
     assert sin_marca(exportado(cliente)) == sin_marca(antes)
 
 
@@ -2495,23 +2487,6 @@ def test_un_archivo_de_la_version_2_se_sigue_cargando_sin_tramos_ocultos(cliente
         "/plan/seguimiento", params={"desde": "2026-08-03", "hasta": "2026-08-03"}
     ).json()
     assert (lunes["estado"], lunes["descanso"]) == ("sin_hacer", False)
-
-
-def test_un_exportado_en_del_futuro_no_relaja_las_fechas(
-    cliente, datos, a_las_17_30_del_16_en_madrid
-):
-    """`exportado_en` lo escribió el mismo reloj que puede estar mal: no cuenta como
-    "hoy" de quien exportó, en ninguna zona.
-    """
-    antes = exportado(cliente)
-    archivo = _con_una_sesion_y_un_periodo_del(copy.deepcopy(antes), "2026-09-17", None)
-    archivo["exportado_en"] = "2026-09-30T12:00:00+00:00"
-
-    respuesta = importar(cliente, archivo)
-
-    assert respuesta.status_code == 422, respuesta.text
-    assert respuesta.json()["detail"]["errores"] == _errores_del_futuro("2026-09-17")
-    assert sin_marca(exportado(cliente)) == sin_marca(antes)
 
 
 def test_con_una_zona_desconocida_el_resto_se_mide_con_el_hoy_de_aqui(

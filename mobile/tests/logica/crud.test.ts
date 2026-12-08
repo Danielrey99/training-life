@@ -284,15 +284,16 @@ test('editar_un_hueco_cambia_su_ejercicio_y_su_objetivo', () => {
   const rutina_id = crear_rutina(cliente)
   const slot_id = cliente.post(`/rutinas/${rutina_id}/slots`, { json: _hueco(banca) }).json().id
 
-  // Mismo orden que ya tenía: no choca consigo mismo.
   const respuesta = cliente.put(`/rutinas/${rutina_id}/slots/${slot_id}`, {
     json: _hueco(maquina, { series: 3, reps: [8, 12] }),
   })
 
   expect(respuesta.status_code).toBe(200)
-  const hueco = respuesta.json()
-  expect(hueco.ejercicio_principal.nombre).toBe('Press en máquina')
-  expect([hueco.series_objetivo, hueco.reps_min, hueco.reps_max]).toEqual([3, 8, 12])
+  const guardados = cliente.get(`/rutinas/${rutina_id}`).json().slots
+  expect(guardados).toEqual([respuesta.json()])
+  const [guardado] = guardados
+  expect(guardado.ejercicio_principal.nombre).toBe('Press en máquina')
+  expect([guardado.series_objetivo, guardado.reps_min, guardado.reps_max]).toEqual([3, 8, 12])
 })
 
 test.each([[1], [2], [3], [101]])(
@@ -547,39 +548,30 @@ function _mezcla(cuantas: number, anterior: string, nuevo: string): string {
   )
 }
 
-test('no_se_apunta_una_serie_de_otro_ejercicio_en_un_hueco_que_ya_tiene_series', () => {
-  // Con la serie del crunch apuntada, la plancha (comodín del mismo hueco) ya no cabe en esa
-  // sesión: 409 con el texto que enseña la web, y no se guarda.
-  const e = abdominales()
-  const sesion = e.sesion()
-  const [crunch] = _apuntadas(e.cliente, sesion, e.crunch, e.a, 1)
+test.each([
+  ['una', 1, 'la serie', 'esa serie'],
+  ['varias', 3, 'las 3 series', 'esas series'],
+] as const)(
+  'no_se_apunta_una_serie_de_otro_ejercicio_en_un_hueco_que_ya_tiene_series (%s)',
+  (_, cuantas, las, esas) => {
+    // Con las series del crunch apuntadas, la plancha (comodín del mismo hueco) ya no cabe en
+    // esa sesión: 409 con el texto que enseña la web, que cuenta las series en singular o en
+    // plural, y no se guarda.
+    const e = abdominales()
+    const sesion = e.sesion()
+    const apuntadas = _apuntadas(e.cliente, sesion, e.crunch, e.a, cuantas)
 
-  const respuesta = _apuntar(e.cliente, sesion, e.plancha, e.a, 2)
+    const respuesta = _apuntar(e.cliente, sesion, e.plancha, e.a, cuantas + 1)
 
-  expect(respuesta.status_code).toBe(409)
-  expect(respuesta.json().detail).toBe(
-    'Esta sesión ya tiene la serie de «Crunch en polea alta» en ese ejercicio de la rutina,' +
-      ' y en cada uno se hace un solo ejercicio por sesión. Borra antes esa serie para' +
-      ' apuntar «Plancha con lastre».',
-  )
-  expect(_series_de(e.cliente, sesion)).toEqual([crunch])
-})
-
-test('el_409_de_mezclar_cuenta_las_series_en_plural', () => {
-  const e = abdominales()
-  const sesion = e.sesion()
-  _apuntadas(e.cliente, sesion, e.crunch, e.a, 3)
-
-  const respuesta = _apuntar(e.cliente, sesion, e.plancha, e.a, 4)
-
-  expect(respuesta.status_code).toBe(409)
-  expect(respuesta.json().detail).toBe(
-    'Esta sesión ya tiene las 3 series de «Crunch en polea alta» en ese ejercicio de la rutina,' +
-      ' y en cada uno se hace un solo ejercicio por sesión. Borra antes esas series para' +
-      ' apuntar «Plancha con lastre».',
-  )
-  expect(_series_de(e.cliente, sesion)).toHaveLength(3)
-})
+    expect(respuesta.status_code).toBe(409)
+    expect(respuesta.json().detail).toBe(
+      `Esta sesión ya tiene ${las} de «Crunch en polea alta» en ese ejercicio de la rutina,` +
+        ` y en cada uno se hace un solo ejercicio por sesión. Borra antes ${esas} para` +
+        ' apuntar «Plancha con lastre».',
+    )
+    expect(_series_de(e.cliente, sesion)).toEqual(apuntadas)
+  },
+)
 
 test('el_mismo_hueco_admite_otro_ejercicio_en_otra_sesion', () => {
   // La regla es por sesión, y mira la de la ruta: el 5 se hace con plancha aunque el 4 se

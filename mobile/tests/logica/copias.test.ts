@@ -3,7 +3,16 @@
  * todo, que no da por buena una copia que no cuadra, que no deja la copia adjunta a la base y
  * qué copias se borran.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -11,9 +20,62 @@ import { DatabaseSync } from 'node:sqlite'
 import { crearBd, type Bd } from '../../src/logica/bd/bd'
 import { copiarBase, copiasQueSobran, nombreDeLaCopia, SinCopia } from '../../src/logica/bd/copias'
 import { aplicarMigraciones, versionDeLaBase } from '../../src/logica/bd/migraciones'
+import { copiasGuardadas, hacerCopia, limpiarCopias } from '../../src/plataforma/copias'
 import { motorNode } from '../apoyo/bdNode'
 import { baseV1ConDatos, volcar } from '../apoyo/volcado'
 import { lanzado } from '../apoyo/lanzado'
+
+// Un `expo-file-system` sobre el disco de verdad, con lo que usa `plataforma/copias.ts`.
+jest.mock('expo-file-system', () => {
+  const fs = jest.requireActual<typeof import('node:fs')>('node:fs')
+  const ruta = (uri: string) => decodeURIComponent(uri.replace(/^file:\/\//, ''))
+  class Directory {
+    uri: string
+    constructor(padre: Directory | string, nombre: string) {
+      this.uri = `${typeof padre === 'string' ? padre : padre.uri}/${nombre}`
+    }
+    create() {
+      fs.mkdirSync(ruta(this.uri), { recursive: true })
+    }
+    list() {
+      return fs
+        .readdirSync(ruta(this.uri), { withFileTypes: true })
+        .map((e) => (e.isFile() ? new File(this, e.name) : new Directory(this, e.name)))
+    }
+  }
+  class File {
+    uri: string
+    constructor(...partes: (Directory | string)[]) {
+      const [primera, nombre] = partes
+      this.uri =
+        nombre === undefined ? (primera as string) : new Directory(primera, nombre as string).uri
+    }
+    get name() {
+      return this.uri.slice(this.uri.lastIndexOf('/') + 1)
+    }
+    get exists() {
+      return fs.existsSync(ruta(this.uri))
+    }
+    get parentDirectory() {
+      const padre = this.uri.slice(0, this.uri.lastIndexOf('/'))
+      return new Directory(
+        padre.slice(0, padre.lastIndexOf('/')),
+        padre.slice(padre.lastIndexOf('/') + 1),
+      )
+    }
+    delete() {
+      fs.rmSync(ruta(this.uri))
+    }
+    info() {
+      const datos = fs.statSync(ruta(this.uri))
+      return { size: datos.size, modificationTime: datos.mtimeMs }
+    }
+  }
+  return { Directory, File, Paths: {} }
+})
+jest.mock('expo-sharing', () => ({}))
+jest.mock('expo-document-picker', () => ({}))
+jest.mock('expo', () => ({ requireOptionalNativeModule: () => null }))
 
 let carpeta: string
 /** Las conexiones a archivos que abre el test: se cierran antes de borrar la carpeta. */
@@ -199,4 +261,106 @@ test('lo_que_no_es_una_copia_no_se_borra_nunca', () => {
   expect(copiasQueSobran(nombres)).toEqual(['antes-de-la-v2.db'])
   expect(copiasQueSobran([])).toEqual([])
   expect(copiasQueSobran(['antes-de-la-v2.db', 'antes-de-la-v3.db'])).toEqual([])
+})
+
+/**
+ * Lo mismo en el teléfono (`src/plataforma/copias.ts`): dónde se guarda la copia, que reintentar
+ * sustituye la de esa versión, que cualquier fallo es `SinCopia` (así la base no se pone al día)
+ * y qué se borra al limpiar. Con un `expo-file-system` falso sobre el disco de verdad.
+ */
+describe('en el teléfono', () => {
+  /** Una ruta con barras normales, como las da Android. */
+  const conBarras = (ruta: string) => ruta.replace(/\\/g, '/')
+
+  /** La ruta de la base del teléfono y la de su carpeta de copias. */
+  function rutas(): { base: string; copias: string } {
+    const sqlite = conBarras(join(carpeta, 'SQLite'))
+    mkdirSync(sqlite)
+    return { base: `${sqlite}/training-life.db`, copias: `${sqlite}/copias` }
+  }
+
+  test('la_copia_se_guarda_en_la_carpeta_copias_junto_a_la_base_y_tiene_todo', () => {
+    const bd = baseV1ConDatos()
+    const { base, copias } = rutas()
+
+    hacerCopia(bd, base, 2)
+
+    const copia = abrirArchivo(`${copias}/${nombreDeLaCopia(2)}`)
+    expect(volcar(copia)).toBe(volcar(bd))
+  })
+
+  test('reintentar_sustituye_la_copia_de_esa_misma_version', () => {
+    // `VACUUM INTO` no escribe encima de un archivo: sin borrarla antes, una copia a medias de
+    // un intento anterior impediría para siempre poner la base al día.
+    const bd = baseV1ConDatos()
+    const { base, copias } = rutas()
+    mkdirSync(copias)
+    writeFileSync(`${copias}/${nombreDeLaCopia(2)}`, 'a medias')
+
+    hacerCopia(bd, base, 2)
+
+    expect(volcar(abrirArchivo(`${copias}/${nombreDeLaCopia(2)}`))).toBe(volcar(bd))
+  })
+
+  // Cualquier fallo sale como `SinCopia`: es lo que hace que la base no se ponga al día.
+  test('si_no_se_puede_crear_la_carpeta_lanza_sin_copia', () => {
+    const bd = baseV1ConDatos()
+    const { base, copias } = rutas()
+    writeFileSync(copias, 'un archivo donde va la carpeta')
+
+    const error = lanzado(() => hacerCopia(bd, base, 2))
+
+    expect(error).toBeInstanceOf(SinCopia)
+    expect((error as Error).message).toMatch(/^No se ha podido guardar la copia: /)
+  })
+
+  test('dentro_de_una_transaccion_lanza_sin_copia_sin_crear_nada', () => {
+    const bd = baseV1ConDatos()
+    const { base, copias } = rutas()
+
+    const error = lanzado(() => bd.transaccion(() => hacerCopia(bd, base, 2)))
+
+    expect(error).toBeInstanceOf(SinCopia)
+    expect((error as Error).message).toBe(
+      'No se ha podido guardar la copia: La base no se copia dentro de una transacción.',
+    )
+    expect(existsSync(`${copias}/${nombreDeLaCopia(2)}`)).toBe(false)
+  })
+
+  test('limpiar_deja_las_dos_copias_mas_nuevas_y_lo_que_no_es_una_copia', () => {
+    const { base, copias } = rutas()
+    mkdirSync(copias)
+    for (const nombre of [
+      'antes-de-la-v2.db',
+      'antes-de-la-v3.db',
+      'antes-de-la-v10.db',
+      'nota.txt',
+    ])
+      writeFileSync(`${copias}/${nombre}`, 'x')
+    // Una carpeta con nombre de copia no es una copia.
+    mkdirSync(`${copias}/antes-de-la-v1.db`)
+
+    limpiarCopias(base)
+
+    expect(readdirSync(copias).sort()).toEqual([
+      'antes-de-la-v1.db',
+      'antes-de-la-v10.db',
+      'antes-de-la-v3.db',
+      'nota.txt',
+    ])
+  })
+
+  test('las_copias_guardadas_salen_con_su_nombre_y_su_tamano', () => {
+    const bd = baseV1ConDatos()
+    const { base, copias } = rutas()
+    hacerCopia(bd, base, 2)
+
+    expect(copiasGuardadas(base)).toEqual([
+      {
+        nombre: 'antes-de-la-v2.db',
+        tamano: statSync(`${copias}/antes-de-la-v2.db`).size,
+        fecha: expect.any(Number),
+      },
+    ])
+  })
 })

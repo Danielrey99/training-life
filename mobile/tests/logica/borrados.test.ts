@@ -466,6 +466,8 @@ test('en_una_rutina_oculta_no_se_puede_editar_nada', () => {
 
   const respuestas = [
     cliente.put(`/rutinas/${rutina_id}`, { json: { nombre: 'Pull' } }),
+    // Ordenar también es editar, aunque el nombre y el orden lleguen como están.
+    cliente.put(`/rutinas/${rutina_id}`, { json: { nombre: antes.nombre, slot_ids: [slot_id] } }),
     cliente.post(`/rutinas/${rutina_id}/slots`, { json: hueco }),
     cliente.put(`/rutinas/${rutina_id}/slots/${slot_id}`, { json: hueco }),
   ]
@@ -754,23 +756,41 @@ test('una_serie_no_se_puede_mover_a_otro_hueco_oculto', () => {
   expect(series_de(cliente, entrenamiento_id)).toEqual([serie])
 })
 
-test('una_serie_de_un_hueco_oculto_se_puede_corregir_sin_cambiarle_el_hueco', () => {
-  // Corregir lo que ya se apuntó no es elegir nada nuevo: el hueco oculto que la serie ya tenía
-  // no estorba.
-  const { cliente } = crearCliente()
-  const ejercicio_id = crear_ejercicio(cliente, grupo_muscular_id(cliente))
-  const [rutina_id, slot_id] = crear_rutina_con_hueco(cliente, ejercicio_id)
-  const entrenamiento_id = registrar_serie(cliente, rutina_id, slot_id, ejercicio_id)
-  const [serie] = cliente.get(`/entrenamientos/${entrenamiento_id}`).json().series
-  ocultar(cliente, `/rutinas/${rutina_id}/slots/${slot_id}`)
+test.each(['hueco', 'ejercicio', 'rutina'] as const)(
+  'una_serie_ya_apuntada_se_corrige_aunque_se_haya_ocultado_lo_que_usa (%s)',
+  (que) => {
+    // Corregir lo que ya se apuntó no es elegir nada nuevo: el hueco, el ejercicio o la rutina
+    // ocultos después no estorban, con el mismo hueco y el mismo ejercicio. El README promete
+    // que una sesión terminada admite series corregidas "para poder editar un día ya pasado", y
+    // ocultar promete conservar el historial.
+    const { cliente } = crearCliente()
+    const ejercicio_id = crear_ejercicio(cliente, grupo_muscular_id(cliente))
+    const [rutina_id, slot_id] = crear_rutina_con_hueco(cliente, ejercicio_id)
+    const entrenamiento_id = registrar_serie(cliente, rutina_id, slot_id, ejercicio_id)
+    const [serie] = series_de(cliente, entrenamiento_id)!
+    ocultar(
+      cliente,
+      {
+        hueco: `/rutinas/${rutina_id}/slots/${slot_id}`,
+        ejercicio: `/ejercicios/${ejercicio_id}`,
+        rutina: `/rutinas/${rutina_id}`,
+      }[que],
+    )
 
-  const respuesta = cliente.put(`/entrenamientos/${entrenamiento_id}/series/${serie.id}`, {
-    json: cuerpo_serie(ejercicio_id, slot_id, { repeticiones: 6 }),
-  })
+    const respuesta = cliente.put(`/entrenamientos/${entrenamiento_id}/series/${serie.id}`, {
+      json: cuerpo_serie(ejercicio_id, slot_id, { repeticiones: 6 }),
+    })
 
-  expect(respuesta.status_code).toBe(200)
-  expect(respuesta.json().repeticiones).toBe(6)
-})
+    expect(respuesta.status_code).toBe(200)
+    const [guardada] = series_de(cliente, entrenamiento_id)!
+    expect([guardada.id, guardada.slot_id, guardada.ejercicio_id]).toEqual([
+      serie.id,
+      slot_id,
+      ejercicio_id,
+    ])
+    expect([serie.repeticiones, guardada.repeticiones]).toEqual([10, 6])
+  },
+)
 
 test('en_un_hueco_oculto_una_serie_se_corrige_a_su_comodin_pero_no_a_otro_ejercicio', () => {
   // El hueco no cambia, así que no se valida que esté oculto; el ejercicio sí cambia, y tiene
@@ -802,24 +822,6 @@ test('en_un_hueco_oculto_una_serie_se_corrige_a_su_comodin_pero_no_a_otro_ejerci
   })
   expect(corregida.status_code).toBe(200)
   expect([corregida.json().ejercicio_id, corregida.json().slot_id]).toEqual([maquina, slot_id])
-})
-
-test('se_puede_corregir_una_serie_ya_registrada_de_un_ejercicio_oculto', () => {
-  // El README promete que una sesión terminada admite series corregidas "para poder editar un
-  // día ya pasado", y ocultar promete conservar el historial.
-  const { cliente } = crearCliente()
-  const ejercicio_id = crear_ejercicio(cliente, grupo_muscular_id(cliente))
-  const [rutina_id, slot_id] = crear_rutina_con_hueco(cliente, ejercicio_id)
-  const entrenamiento_id = registrar_serie(cliente, rutina_id, slot_id, ejercicio_id)
-  const [serie] = cliente.get(`/entrenamientos/${entrenamiento_id}`).json().series
-  ocultar(cliente, `/ejercicios/${ejercicio_id}`)
-
-  const respuesta = cliente.put(`/entrenamientos/${entrenamiento_id}/series/${serie.id}`, {
-    json: cuerpo_serie(ejercicio_id, slot_id, { repeticiones: 12 }),
-  })
-
-  expect(respuesta.status_code).toBe(200)
-  expect(respuesta.json().repeticiones).toBe(12)
 })
 
 test('se_pueden_editar_las_notas_de_un_dia_cuya_rutina_se_oculto_despues', () => {
@@ -1124,6 +1126,7 @@ test('en_una_sesion_de_una_rutina_ya_oculta_se_pueden_seguir_apuntando_series', 
   })
 
   expect(respuesta.status_code).toBe(201)
+  expect(series_de(cliente, entrenamiento_id)!.map((s) => s.id)).toEqual([respuesta.json().id])
 })
 
 // --- Una rutina que ya estuvo en el plan -----------------------------------
