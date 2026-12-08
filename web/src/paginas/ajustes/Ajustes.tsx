@@ -62,7 +62,7 @@ export function Ajustes() {
   const [hecho, setHecho] = useState<string | null>(null)
   const [pendiente, setPendiente] = useState<Pendiente | null>(null)
   const [porExportar, setPorExportar] = useState<ResumenDeDatos | null>(null)
-  const [porBorrar, setPorBorrar] = useState<ResumenDeDatos | null>(null)
+  const [porBorrar, setPorBorrar] = useState(false)
 
   function fallar(error: unknown) {
     if (error instanceof ErrorDeApi) {
@@ -75,7 +75,7 @@ export function Ajustes() {
     }
   }
 
-  /** Antes de exportar o borrar, cuánto hay: el diálogo dice qué se guarda o se pierde. */
+  /** Antes de exportar, cuánto hay: el diálogo dice qué se guarda. */
   async function preguntar(abrir: (resumen: ResumenDeDatos) => void) {
     setOcupado(true)
     setFallo(null)
@@ -193,7 +193,11 @@ export function Ajustes() {
           <button
             type="button"
             className="boton boton-texto peligro"
-            onClick={() => void preguntar(setPorBorrar)}
+            onClick={() => {
+              setFallo(null)
+              setHecho(null)
+              setPorBorrar(true)
+            }}
             disabled={ocupado}
           >
             Borrar todos tus datos
@@ -233,9 +237,7 @@ export function Ajustes() {
         <Dialogo
           titulo="¿Borrar todos tus datos?"
           cuerpo={
-            (describir(porBorrar) === 'nada'
-              ? 'No tienes nada apuntado. Se borrará lo poco que quede, como los descansos planificados. '
-              : `Se ${esUnaSola(porBorrar) ? 'borrará' : 'borrarán'} ${describir(porBorrar)}. `) +
+            'Se borrará todo lo que has apuntado: sesiones, rutinas, programas y tus ejercicios. ' +
             'Los ejercicios que trae la app y los ajustes se quedan. ' +
             'Si quieres conservarlo, expórtalo antes.'
           }
@@ -247,10 +249,10 @@ export function Ajustes() {
             tirarTodosLosBorradores()
             // Y el descanso en curso era de una sesión de antes.
             pararDescanso()
-            setPorBorrar(null)
+            setPorBorrar(false)
             setHecho('Se han borrado todos tus datos. Puedes empezar de cero.')
           }}
-          alCancelar={() => setPorBorrar(null)}
+          alCancelar={() => setPorBorrar(false)}
         />
       )}
       {pendiente && (
