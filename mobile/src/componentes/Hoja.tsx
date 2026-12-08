@@ -2,9 +2,21 @@
  * Una hoja que sube desde abajo (`.hoja` en la web): registrar un día, elegir la fecha.
  * Tapa la barra de pestañas a propósito, como los diálogos (decisión del autor): pide una
  * decisión antes de seguir. Se cierra tocando fuera o con el atrás del sistema.
+ *
+ * Sube con el teclado (`KeyboardAvoidingView`, como `Desplazable`): con la app de borde a
+ * borde, Android no encoge la ventana, y el teclado tapaba el campo que se escribía y el botón
+ * de debajo (los minutos de la hoja del descanso y *Aplicar*).
  */
 import type { ReactNode } from 'react'
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useColores } from '../tema'
@@ -37,57 +49,60 @@ export function Hoja({
   const margenes = useSafeAreaInsets()
   return (
     <Modal transparent animationType="slide" onRequestClose={alCerrar}>
-      <Pressable style={estilos.fondo} onPress={alCerrar}>
-        <Pressable
-          onPress={() => {}}
-          style={[
-            estilos.hoja,
-            {
-              backgroundColor: c.superficie,
-              borderTopColor: c.borde,
-              paddingBottom: 20 + margenes.bottom,
-            },
-            llena && estilos.llena,
-          ]}
-        >
-          <View style={[estilos.asa, { backgroundColor: c.borde }]} />
-          {conCruz ? (
-            <View style={estilos.cabecera}>
-              <Text
-                style={[estilos.titulo, estilos.tituloIzquierda, { color: c.texto }]}
-                accessibilityRole="header"
-              >
+      <KeyboardAvoidingView behavior="padding" style={estilos.flex}>
+        <Pressable style={estilos.fondo} onPress={alCerrar}>
+          <Pressable
+            onPress={() => {}}
+            style={[
+              estilos.hoja,
+              {
+                backgroundColor: c.superficie,
+                borderTopColor: c.borde,
+                paddingBottom: 20 + margenes.bottom,
+              },
+              llena && estilos.llena,
+            ]}
+          >
+            <View style={[estilos.asa, { backgroundColor: c.borde }]} />
+            {conCruz ? (
+              <View style={estilos.cabecera}>
+                <Text
+                  style={[estilos.titulo, estilos.tituloIzquierda, { color: c.texto }]}
+                  accessibilityRole="header"
+                >
+                  {titulo}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Cerrar"
+                  onPress={alCerrar}
+                  style={estilos.cruz}
+                >
+                  <Icono nombre="quitar" color={c.textoTenue} pequeno />
+                </Pressable>
+              </View>
+            ) : (
+              <Text style={[estilos.titulo, { color: c.texto }]} accessibilityRole="header">
                 {titulo}
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Cerrar"
-                onPress={alCerrar}
-                style={estilos.cruz}
-              >
-                <Icono nombre="quitar" color={c.textoTenue} pequeno />
-              </Pressable>
-            </View>
-          ) : (
-            <Text style={[estilos.titulo, { color: c.texto }]} accessibilityRole="header">
-              {titulo}
-            </Text>
-          )}
-          {subtitulo && (
-            <TextoCentrado style={[estilos.subtitulo, { color: c.textoTenue }]}>
-              {subtitulo}
-            </TextoCentrado>
-          )}
-          <ScrollView keyboardShouldPersistTaps="handled" style={estilos.contenido}>
-            {children}
-          </ScrollView>
+            )}
+            {subtitulo && (
+              <TextoCentrado style={[estilos.subtitulo, { color: c.textoTenue }]}>
+                {subtitulo}
+              </TextoCentrado>
+            )}
+            <ScrollView keyboardShouldPersistTaps="handled" style={estilos.contenido}>
+              {children}
+            </ScrollView>
+          </Pressable>
         </Pressable>
-      </Pressable>
+      </KeyboardAvoidingView>
     </Modal>
   )
 }
 
 const estilos = StyleSheet.create({
+  flex: { flex: 1 },
   fondo: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0, 0, 0, 0.6)' },
   hoja: {
     maxHeight: '85%',
