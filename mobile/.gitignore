@@ -20,6 +20,9 @@ modules/*/android/build/
 *.key
 *.mobileprovision
 
+# Lo que deja Jest al medir la cobertura.
+coverage/
+
 # Metro
 .metro-health-check*
 
