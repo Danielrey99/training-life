@@ -174,7 +174,7 @@ Qué enseña la tarjeta según el día:
 
 **Qué ofrece la lista de abajo**, *Lo que queda esta semana*, y qué pregunta al elegir:
 
-- **En un día de entrenamiento** solo ofrece rutinas de días posteriores de esta semana, hasta el domingo, como adelantar, y nunca la misma que toca hoy (intercambiarla no cambiaría nada). Elegir una pregunta *¿Intercambiar con el miércoles?*: *Intercambiar* cambia el plan de los dos días (hoy esa, el miércoles la de hoy) y empieza la sesión; *Cancelar* lo deja todo como estaba. No hay opción de hacerla sin intercambiar: acabaría la misma rutina dos veces en la semana.
+- **En un día de entrenamiento** solo ofrece rutinas de días posteriores de esta semana, hasta el domingo (nunca se intercambia con otra semana), como adelantar, y nunca la misma que toca hoy (intercambiarla no cambiaría nada). Elegir una pregunta *¿Intercambiar con el miércoles?*: *Intercambiar* cambia el plan de los dos días (hoy esa, el miércoles la de hoy) y empieza la sesión; *Cancelar* lo deja todo como estaba. No hay opción de hacerla sin intercambiar: acabaría la misma rutina dos veces en la semana.
 - **En un día de descanso**, o en uno cuya rutina ya se hizo por adelantado, ofrece adelantar lo que queda de esta semana, preguntando antes (*¿Adelantar el Pull del miércoles?*). Adelantar no cambia el plan. Lo que ya está hecho no sale, y lo que se recupera va en *Por recuperar*.
 - **Una rutina se puede hacer tantas veces como aparezca en la semana del programa, ni una más.** Para entrenar más, se cambia el programa.
 - **Sin programa activo** salen todas las rutinas, sin límite de veces: sin plan no hay nada que contar, intercambiar ni adelantar. Empezar una sigue pidiendo confirmación.
@@ -208,12 +208,12 @@ Comportamiento:
 
 **El temporizador de descanso** (si está activado en Ajustes; desactivado, que es como viene, E2 no cambia en nada):
 
-- **Arranca solo al guardar una serie nueva** de la sesión de hoy y cuenta el descanso hasta la siguiente; en un día pasado no sale. Corregir o borrar una serie no lo toca; la siguiente serie empieza otro.
+- **Arranca solo al guardar una serie nueva** de la sesión de hoy y cuenta el descanso hasta la siguiente; en un día pasado no sale, ni en una sesión que sigue abierta pasada la medianoche. Corregir o borrar una serie no lo toca; la siguiente serie empieza otro.
 - **Una barra fija encima de las pestañas**: «Descanso», el tiempo que queda en grande, −15, +15 y una ✕ para quitarlo, con una línea verde arriba que se va llenando. En pausa, el tiempo y la línea se ven en gris.
 - **Al acabar no se para**: el número se pone verde, dice «Descanso hecho» y sigue contando todo lo descansado desde la serie (3:20…), para saber cuánto se lleva. −15 se ve apagado; +15 vuelve a dar 15 segundos.
-- **Tocar el tiempo abre una hoja** con *Pausar* (o *Reanudar*) y *Reiniciar*, que actúan al momento, y la duración de este descanso en minutos y segundos, con una casilla para usarla siempre (también la cambia en Ajustes) y *Aplicar*. Lo ya descansado cuenta: si la nueva duración es más corta, el descanso queda hecho.
-- **Avisa en cualquier pantalla de la app**, vibrando o sonando según Ajustes. En el móvil, con la pantalla apagada o fuera de la app, llega un aviso de Android («Descanso hecho · Han pasado 3:00 desde tu última serie.»), que se quita al volver. En la web solo avisa con la página abierta.
-- **Se quita** con la ✕, al terminar o cancelar la sesión y al desactivarlo.
+- **Tocar el tiempo abre una hoja** con *Pausar* (o *Reanudar*) y *Reiniciar*, que actúan al momento (*Reiniciar* vuelve a empezar con tu duración, sin los segundos sumados o quitados con +15 y −15), y la duración de este descanso en minutos y segundos, con una casilla para usarla siempre (también la cambia en Ajustes) y *Aplicar*. Lo ya descansado cuenta: si la nueva duración es más corta, el descanso queda hecho.
+- **Avisa en cualquier pantalla de la app**, vibrando o sonando según Ajustes. En el móvil, con la pantalla apagada o fuera de la app, llega un aviso de Android («Descanso hecho · El descanso ha terminado.»), que se quita al volver; si ya avisó Android, la app no vuelve a sonar. En la web solo avisa con la página abierta.
+- **Se quita** con la ✕, al terminar, cancelar o borrar la sesión (también desde la pestaña Historial) y al desactivarlo.
 
 ## Historial
 
@@ -292,7 +292,7 @@ Arriba, la medida que se elige, sola y centrada; debajo, a la izquierda el últi
 Los días **de hoy en adelante**, agrupados por semanas: salen cuatro, y al final, *Ver 4 semanas más* añade otras cuatro, sin límite. Con un botón y no al bajar, para que la lista tenga final. Tocar un día abre una hoja con lo que toca según el programa y las rutinas para sustituirlo: primero, bajo *Rutinas del programa*, las del programa en el orden de la semana, y *Descanso*; debajo, *Otras rutinas* (las que no están en el programa, por orden alfabético). Sin programa activo salen todas por orden alfabético. Poner una rutina de fuera en un día lo cambia solo ese día, y cuenta como cualquier otro: *Hoy* lo propone y el calendario lo marca hecho o sin hacer. Se guarda al tocar, sin botón de guardar. **Sustituye, no intercambia.** Los días cambiados llevan su marca.
 
 - *Restablecer este día* devuelve un día a lo que dice el programa. No es lo mismo que elegir a mano la rutina del programa, que dejaría el día marcado como cambiado.
-- *Restablecer la semana* devuelve los siete días, y pregunta antes.
+- *Restablecer la semana* devuelve los días cambiados de esa semana, y pregunta antes. Si uno ya se entrenó (ese día o por adelantado) y, vuelto al programa, lo entrenado no tendría otro día de esta semana con su rutina, ese día se queda como está y la confirmación lo dice: *El sábado 12 de diciembre se queda con Push, porque ya lo entrenaste el martes 8 de diciembre. Los otros 2 días que cambiaste volverán a lo que dice el programa.* Si no puede volver ninguno, el botón no sale.
 - El pasado no se planifica: lo que pasó se registra (desde H1), no se cambia.
 - **Lo pendiente de recuperar no sale aquí**: H4 solo enseña hoy y los días que vienen, y recuperar se hace desde Hoy.
 - **Una rutina oculta** sigue en su día, en gris y con *oculta*, porque ocultar no la quita del programa; ese día cuenta como descanso, salvo si ya lo habías entrenado (o adelantado) antes de ocultarla. Se puede dejar en *Descanso* a propósito, y elegir otra rutina la sustituye solo en esa fecha.
@@ -400,7 +400,7 @@ Se llega con el engranaje de arriba a la derecha de *Hoy*. Tiene cuatro apartado
 
 **Descanso entre series**
 
-- **Temporizador de descanso**: apagado por defecto, y entonces el apartado es solo este interruptor. Encendido: la **duración** de cada descanso (de 15 segundos a 30 minutos; por defecto, 3 minutos), **vibrar** y **sonar** al acabar (los dos encendidos por defecto; en la web, vibrar solo sale si el navegador sabe hacerlo) y, en el móvil, **avisar con la pantalla apagada**. En el móvil, encenderlo pide el permiso de avisos de Android; si no se da, la app pregunta si usarlo sin ese aviso (*Usar sin aviso*), ofrece abrir los ajustes del teléfono para darlo, o se cancela. Si el permiso se quita más tarde desde Android, se apaga solo el aviso.
+- **Temporizador de descanso**: apagado por defecto, y entonces el apartado es solo este interruptor. Encendido: la **duración** de cada descanso (de 15 segundos a 30 minutos; por defecto, 3 minutos), **vibrar** y **sonar** al acabar (los dos encendidos por defecto; en la web, vibrar solo sale si el navegador sabe hacerlo) y, en el móvil, **avisar con la pantalla apagada**. En el móvil, encenderlo pide el permiso de avisos de Android; si no se da, la app pregunta si usarlo sin ese aviso (*Usar sin aviso*), ofrece abrir los ajustes del teléfono para darlo (después hay que volver y encenderlo otra vez), o se cancela. Si el permiso se quita más tarde desde Android, se apaga solo el aviso.
 
 **Apariencia**
 
@@ -411,7 +411,7 @@ Se llega con el engranaje de arriba a la derecha de *Hoy*. Tiene cuatro apartado
 
 - **Exportar datos** guarda en un archivo todo lo apuntado (rutinas, programas, sesiones, notas y ejercicios propios). Antes pregunta, diciendo qué se va a guardar, dónde encontrarlo y que los ajustes no van en el archivo. En el móvil, *Exportar* abre el menú de compartir de Android (Drive, WhatsApp, el correo…), y el botón de la flecha, a su derecha y también en verde, lo guarda en la carpeta Descargas del teléfono, con un aviso pequeño que se va solo (*Guardado en Descargas*); fuera de la app, el archivo sigue ahí aunque se desinstale. La web y la app móvil no se conectan entre sí: así es como los datos pasan de una a otra, y también sirve de copia de seguridad.
 - **Importar datos** carga un archivo exportado y **sustituye todo lo que hay**. Antes de hacer nada pregunta, contando qué hay ahora y qué trae el archivo, con la fecha en que se exportó, para no cargar una copia vieja por error; recuerda que, si se quiere conservar lo de ahora, hay que exportarlo antes. Si el archivo no vale (no es una copia de la app, es de una versión más nueva o algo no cuadra), lo dice y no cambia nada.
-- **Borrar todos tus datos**, para empezar de cero: rutinas, programas, sesiones, notas y ejercicios propios. Los ejercicios que trae la app y los ajustes se quedan. Pregunta antes, en rojo, contando lo que se pierde y recomendando exportar antes (*Si quieres conservarlo, expórtalo antes.*).
+- **Borrar todos tus datos**, para empezar de cero: rutinas, programas, sesiones, notas y ejercicios propios. Los ejercicios que trae la app y los ajustes se quedan. Pregunta antes, en rojo, diciendo qué se pierde (*Se borrará todo lo que has apuntado: sesiones, rutinas, programas y tus ejercicios.*) y recomendando exportar antes (*Si quieres conservarlo, expórtalo antes.*).
 
 ## Ocultar y borrar
 

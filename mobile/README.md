@@ -13,7 +13,7 @@ Es donde se va a usar la app de verdad, en el gimnasio: **solo Android**, repart
   - **Avisos** (`POST_NOTIFICATIONS`), que se piden al activar el temporizador en Ajustes. Si no se dan, el temporizador funciona igual, sin el aviso con la pantalla apagada.
   - **Alarmas exactas** (`USE_EXACT_ALARM` y `SCHEDULE_EXACT_ALARM`): sin ellas Android puede retrasar el aviso varios minutos para ahorrar batería, y un descanso de 3 minutos no puede llegar a los 6.
   - **Vibración**, que ya estaba.
-  - Se bloquean a propósito el **micrófono** (`RECORD_AUDIO`, que la librería de audio añade aunque solo se reproduzca) y el de las **notificaciones push de Google**, que no se usan.
+  - Se bloquean a propósito el **micrófono** (`RECORD_AUDIO`, que la librería de audio añade aunque solo se reproduzca), el de las **notificaciones push de Google**, el de **dibujar encima de otras apps** (`SYSTEM_ALERT_WINDOW`) y los de **leer y escribir el almacenamiento** (`READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`): los añaden las librerías y la app no los usa.
   - Android no deja cambiar el sonido ni la vibración de un canal de avisos ya creado, así que hay uno por cada combinación de vibrar y sonar.
 - **Las mismas pantallas que la web**: la app se diseñó en móvil primero, y los [bocetos](../docs/bocetos-movil-training-life.png) son la referencia.
 - **Los ejercicios predefinidos salen de [`shared/predefinidos.json`](../shared/predefinidos.json)**, la misma lista que usa el backend. Metro la ve gracias a `watchFolders` en `metro.config.js`.
