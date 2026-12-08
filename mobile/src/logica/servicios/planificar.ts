@@ -5,12 +5,18 @@
  */
 import type { Contexto } from '../contexto'
 import { noEncontrado, noValido } from '../fallos'
-import { mayor } from '../reglas/dias'
-import type { DiaSeguimiento as DiaSeguimientoOut, Excepcion, Hoy, SesionDelDia } from '../tipos'
-import { buscarExcepcion, enTexto, ponerExcepcion, validarRango } from './plan'
+import type {
+  AvisoDeRestablecer,
+  DiaSeguimiento as DiaSeguimientoOut,
+  Excepcion,
+  Hoy,
+  SesionDelDia,
+} from '../tipos'
+import { buscarExcepcion, enTexto, ponerExcepcion } from './plan'
 import { obtenerRutinaVisible } from './rutinas'
 import { porIds, rutinaMinima, type FilaRutina } from './salidas'
 import {
+  alRestablecer,
   coberturasEnJuego,
   resumenDeHoy,
   reubicarCoberturas,
@@ -165,14 +171,39 @@ export function restablecerDia(ctx: Contexto, fecha: string): void {
   reubicarCoberturas(ctx, contaban)
 }
 
-/** *Restablecer la semana*: los días del rango de hoy en adelante; el pasado no se toca. */
+/**
+ * Lo que haría *Restablecer la semana* con este rango, sin hacerlo: los días que volverían
+ * al programa y los que se quedarían como están porque ya se entrenaron (`alRestablecer`).
+ */
+export function avisoDeRestablecer(
+  ctx: Contexto,
+  desde: string,
+  hasta: string,
+): AvisoDeRestablecer {
+  const aviso = alRestablecer(ctx, desde, hasta)
+  return {
+    se_restablecen: aviso.se_restablecen,
+    se_quedan: aviso.se_quedan.map((d) => ({
+      fecha: d.fecha,
+      rutina: rutinaMinima(d.rutina),
+      cubierto_por: d.cubierto_por,
+    })),
+  }
+}
+
+/**
+ * *Restablecer la semana*: los días del rango de hoy en adelante; el pasado no se toca. No
+ * se bloquea: un día ya entrenado que se quedaría sin sitio se deja como está, y el resto
+ * vuelve. El 409 de `reubicarCoberturas` queda solo de red.
+ */
 export function restablecerRango(ctx: Contexto, desde: string, hasta: string): void {
-  validarRango(ctx, desde, hasta)
+  const { se_restablecen: fechas } = alRestablecer(ctx, desde, hasta)
   const contaban = coberturasEnJuego(ctx)
-  ctx.bd.ejecutar(
-    'DELETE FROM excepciones_del_plan WHERE fecha >= ? AND fecha <= ?',
-    mayor(desde, ctx.reloj.hoy()),
-    hasta,
-  )
+  if (fechas.length > 0) {
+    ctx.bd.ejecutar(
+      `DELETE FROM excepciones_del_plan WHERE fecha IN (${fechas.map(() => '?').join(', ')})`,
+      ...fechas,
+    )
+  }
   reubicarCoberturas(ctx, contaban)
 }

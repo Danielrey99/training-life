@@ -18,12 +18,13 @@ from sqlalchemy import and_, distinct, exists, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.fechas import fecha_en_texto, hoy
-from app.models import Entrenamiento, Rutina, RutinaSlot, Serie
+from app.models import Entrenamiento, ExcepcionDelPlan, Rutina, RutinaSlot, Serie
 from app.plan import (
     DiaPlan,
     dias_del_plan,
     poner_excepcion,
     resolver_dias,
+    validar_rango,
     validar_rango_del_plan,
 )
 
@@ -562,6 +563,33 @@ def coberturas_en_juego(db: Session) -> list[int]:
     ]
 
 
+def _destinos(
+    perdidas: list[Entrenamiento], dias: dict[date, DiaPlan], ocupados: set[date]
+) -> tuple[dict[int, date], Entrenamiento | None]:
+    """A cada sesión que se ha quedado sin su día, por orden, el primer día de `dias`
+    que toque su rutina y que no esté en `ocupados` (que va creciendo con cada una).
+
+    Devuelve los destinos y la primera sesión que no tiene ninguno. Es la regla de
+    `reubicar_coberturas`, y `al_restablecer` la repite sin escribir: si cambia aquí,
+    cambia en los dos.
+    """
+    destinos: dict[int, date] = {}
+    for sesion in perdidas:
+        destino = next(
+            (
+                fecha
+                for fecha, dia in sorted(dias.items())
+                if fecha not in ocupados and not dia.descanso and dia.rutina.id == sesion.rutina_id
+            ),
+            None,
+        )
+        if destino is None:
+            return destinos, sesion
+        destinos[sesion.id] = destino
+        ocupados.add(destino)
+    return destinos, None
+
+
 def reubicar_coberturas(db: Session, contaban: list[int]) -> None:
     """Tras cambiar el plan, lleva lo hecho por adelantado a donde haya ido su día.
 
@@ -592,38 +620,27 @@ def reubicar_coberturas(db: Session, contaban: list[int]) -> None:
         return
 
     ocupados = {fecha for fecha, dia in dias.items() if dia.cubierto_por is not None}
-    destinos: dict[int, date] = {}
-    for sesion in perdidas:
-        destino = next(
-            (
-                fecha
-                for fecha, dia in sorted(dias.items())
-                if fecha not in ocupados and not dia.descanso and dia.rutina.id == sesion.rutina_id
-            ),
-            None,
+    destinos, sesion = _destinos(perdidas, dias, ocupados)
+    if sesion is not None:
+        rutina = sesion.rutina.nombre
+        sin_dia = (
+            f"La sesión del {fecha_en_texto(sesion.fecha)} cuenta como lo del"
+            f" {fecha_en_texto(sesion.cubre_fecha)}, y con este cambio ya no queda ningún"
+            f" día de esta semana con «{rutina}» para ella"
         )
-        if destino is None:
-            rutina = sesion.rutina.nombre
-            sin_dia = (
-                f"La sesión del {fecha_en_texto(sesion.fecha)} cuenta como lo del"
-                f" {fecha_en_texto(sesion.cubre_fecha)}, y con este cambio ya no queda ningún"
-                f" día de esta semana con «{rutina}» para ella"
-            )
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail={
-                    "mensaje": (
-                        f"{sin_dia}, porque «{rutina}» está oculta. Muestra «{rutina}» desde la"
-                        " pestaña Programas o borra antes esa sesión."
-                        if sesion.rutina.oculto
-                        else f"{sin_dia}. Deja algún día con esa rutina o borra antes esa sesión."
-                    ),
-                    "entrenamiento_id": sesion.id,
-                    "fecha": sesion.fecha.isoformat(),
-                },
-            )
-        destinos[sesion.id] = destino
-        ocupados.add(destino)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "mensaje": (
+                    f"{sin_dia}, porque «{rutina}» está oculta. Muestra «{rutina}» desde la"
+                    " pestaña Programas o borra antes esa sesión."
+                    if sesion.rutina.oculto
+                    else f"{sin_dia}. Deja algún día con esa rutina o borra antes esa sesión."
+                ),
+                "entrenamiento_id": sesion.id,
+                "fecha": sesion.fecha.isoformat(),
+            },
+        )
 
     # Un día de destino puede estar retenido por una sesión que no lo cuenta: se
     # suelta como al crear una sesión (la descartable se borra; la que tiene nota se
@@ -647,6 +664,88 @@ def reubicar_coberturas(db: Session, contaban: list[int]) -> None:
     for sesion in perdidas:
         sesion.cubre_fecha = destinos[sesion.id]
     db.flush()
+
+
+@dataclass
+class DiaQueSeQueda:
+    """Un día cambiado que *Restablecer la semana* deja como está (ver `al_restablecer`)."""
+
+    fecha: date
+    rutina: Rutina
+    cubierto_por: Cobertura
+
+
+@dataclass
+class AvisoDeRestablecer:
+    se_restablecen: list[date]
+    se_quedan: list[DiaQueSeQueda]
+
+
+def al_restablecer(db: Session, desde: date, hasta: date) -> AvisoDeRestablecer:
+    """Qué días cambiados de `desde` a `hasta` puede devolver al programa *Restablecer
+    la semana*, y cuáles se quedan como están. No escribe nada.
+
+    Se queda un día que cuenta una sesión ya hecha (de ese día o adelantada) que, si
+    el día volviera al programa, no tendría ningún otro día de esta semana con su
+    rutina (como el 409 de `reubicar_coberturas`). Los demás vuelven. Así restablecer
+    nunca se bloquea: deja lo que ya se entrenó y devuelve el resto.
+
+    Se simula `reubicar_coberturas` con la misma regla (`cuenta` y `_destinos`). Es
+    iterativo: dejar un día con su rutina se lo quita a la del programa, y otra
+    sesión puede quedarse sin sitio por eso; en cada vuelta se deja el día de la
+    primera que no cabe, hasta que caben todas (como mucho, siete vueltas).
+
+    Lo hecho por adelantado solo cuenta días de hoy al domingo: los cambios de
+    semanas siguientes vuelven siempre, y los anteriores a hoy no se tocan.
+    """
+    validar_rango(desde, hasta)
+    hoy_, domingo = _hoy_al_domingo()
+    fechas = list(
+        db.scalars(
+            select(ExcepcionDelPlan.fecha)
+            .where(ExcepcionDelPlan.fecha >= max(desde, hoy_), ExcepcionDelPlan.fecha <= hasta)
+            .order_by(ExcepcionDelPlan.fecha)
+        )
+    )
+    quitar = {fecha for fecha in fechas if fecha <= domingo}
+    if not quitar:
+        return AvisoDeRestablecer(fechas, [])
+
+    con = {dia.fecha: dia for dia in resolver_dias(db, hoy_, domingo)}
+    sin = {dia.fecha: dia for dia in resolver_dias(db, hoy_, domingo, con_excepciones=False)}
+    # Las canceladas, fuera ya en la consulta: así `cuenta` no tiene que mirar sus series.
+    sesiones = sorted(
+        db.scalars(
+            select(Entrenamiento).where(
+                Entrenamiento.cubre_fecha >= hoy_,
+                Entrenamiento.cubre_fecha <= domingo,
+                ~cancelada_sql(),
+            )
+        ),
+        key=lambda sesion: (sesion.fecha, sesion.id),
+    )
+    contaban = [s for s in sesiones if cuenta(s, con[s.cubre_fecha], vacia=False)]
+
+    quedan: list[DiaQueSeQueda] = []
+    while True:
+        plan = {fecha: sin[fecha] if fecha in quitar else dia for fecha, dia in con.items()}
+        siguen = [s for s in sesiones if cuenta(s, plan[s.cubre_fecha], vacia=False)]
+        perdidas = [s for s in contaban if s not in siguen]
+        _, sin_destino = _destinos(perdidas, plan, {s.cubre_fecha for s in siguen})
+        if sin_destino is None:
+            break
+        # Contaba su día y ha dejado de contarlo: ese día es de los que se quitaban.
+        fecha = sin_destino.cubre_fecha
+        quitar.discard(fecha)
+        quedan.append(
+            DiaQueSeQueda(fecha, con[fecha].rutina, Cobertura(sin_destino.id, sin_destino.fecha))
+        )
+
+    se_quedan = {dia.fecha for dia in quedan}
+    return AvisoDeRestablecer(
+        [fecha for fecha in fechas if fecha not in se_quedan],
+        sorted(quedan, key=lambda dia: dia.fecha),
+    )
 
 
 def intercambiar(db: Session, fecha_a: date, fecha_b: date) -> None:

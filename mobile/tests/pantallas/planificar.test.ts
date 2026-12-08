@@ -1,19 +1,20 @@
 /**
  * Las reglas de H4 · Planificar de `src/reglasDePantalla/planificar.ts` (copia de las funciones
  * de la web, que no tenía tests): las semanas de la lista, el orden de las rutinas en la hoja de
- * un día y los textos de los 409. Los textos se comparan enteros.
+ * un día, los textos de los 409 y la confirmación de *Restablecer la semana*. Los textos se
+ * comparan enteros.
  *
  * `conArticulo` y `fechaEnFrase` dependen de «hoy»: se fija el reloj en el martes 10 de
  * noviembre de 2026 (la zona, como en `fechas.test.ts`).
  */
-import type { DiaSeguimiento, Programa, RutinaDeHoy } from '../../src/logica/tipos'
+import type { DiaQueSeQueda, DiaSeguimiento, Programa, RutinaDeHoy } from '../../src/logica/tipos'
 import {
+  cuerpoDeRestablecer,
   domingoDe,
   enSemanas,
   etiquetaDelDia,
   lunesDe,
   porQueNoSePuede,
-  porQueNoSeRestablece,
   rutinasDeLaHoja,
 } from '../../src/reglasDePantalla/planificar'
 
@@ -226,29 +227,94 @@ describe('porQueNoSePuede', () => {
   })
 })
 
-describe('porQueNoSeRestablece', () => {
-  test('con_la_rutina_visible_manda_a_restablecer_dia_a_dia', () => {
-    expect(porQueNoSeRestablece('Push', '2026-11-10', false)).toBe(
-      'El Push que hiciste el martes 10 de noviembre se quedaría sin ningún día de esta semana en el que ' +
-        'contar. Restablece los días uno a uno, dejando algún día con Push.',
+describe('cuerpoDeRestablecer', () => {
+  /** Un día de `se_quedan`, como lo da el aviso. */
+  const seQueda = (fecha: string, rutina: string, entrenamiento_id: number, hechoEl: string) =>
+    ({
+      fecha,
+      rutina: { id: 1, nombre: rutina, oculto_desde: null },
+      cubierto_por: { entrenamiento_id, fecha: hechoEl },
+    }) as DiaQueSeQueda
+
+  test('ninguno_se_queda_y_vuelve_uno', () => {
+    expect(cuerpoDeRestablecer(['2026-12-10'], [], null)).toBe(
+      'El día que cambiaste volverá a lo que dice el programa.',
     )
   })
 
-  test('con_la_rutina_oculta_manda_a_mostrarla_o_borrar_la_sesion', () => {
-    expect(porQueNoSeRestablece('Push', '2026-11-10', true)).toBe(
-      'El Push que hiciste el martes 10 de noviembre se quedaría sin ningún día de esta semana en el que ' +
-        'contar, y Push está oculta, así que no puede ir a otro día. Muestra Push desde la ' +
-        'pestaña Programas o borra la sesión del martes 10 de noviembre, y después restablece la semana.',
+  test('ninguno_se_queda_y_vuelven_varios', () => {
+    expect(cuerpoDeRestablecer(['2026-12-10', '2026-12-11', '2026-12-13'], [], null)).toBe(
+      'Los 3 días que cambiaste volverán a lo que dice el programa.',
     )
   })
 
-  test('una_sesion_de_ayer_tampoco_dice_ayer_sino_la_fecha_entera', () => {
-    // Regla del autor: en un texto con fecha, nunca «hoy», «ayer» ni «mañana» (la de hoy, en
-    // los dos tests de arriba).
-    expect(porQueNoSeRestablece('Pull', '2026-11-09', true)).toBe(
-      'El Pull que hiciste el lunes 9 de noviembre se quedaría sin ningún día de esta semana en ' +
-        'el que contar, y Pull está oculta, así que no puede ir a otro día. Muestra Pull desde la ' +
-        'pestaña Programas o borra la sesión del lunes 9 de noviembre, y después restablece la semana.',
+  test('uno_se_queda_entrenado_otro_dia_y_vuelven_varios', () => {
+    expect(
+      cuerpoDeRestablecer(
+        ['2026-12-10', '2026-12-13'],
+        [seQueda('2026-12-12', 'Push', 7, '2026-12-08')],
+        null,
+      ),
+    ).toBe(
+      'El sábado 12 de diciembre se queda con Push, porque ya lo entrenaste el martes 8 de ' +
+        'diciembre. Los otros 2 días que cambiaste volverán a lo que dice el programa.',
+    )
+  })
+
+  test('uno_se_queda_y_vuelve_uno_dice_cual', () => {
+    expect(
+      cuerpoDeRestablecer(['2026-12-10'], [seQueda('2026-12-12', 'Push', 7, '2026-12-08')], null),
+    ).toBe(
+      'El sábado 12 de diciembre se queda con Push, porque ya lo entrenaste el martes 8 de ' +
+        'diciembre. El jueves 10 de diciembre volverá a lo que dice el programa.',
+    )
+  })
+
+  test('el_que_cuenta_la_sesion_en_curso_ya_esta_empezado', () => {
+    // Hecha ese mismo día, pero aún en curso: manda «empezado» sobre «ese día».
+    expect(
+      cuerpoDeRestablecer(['2026-12-10'], [seQueda('2026-12-08', 'Leg', 7, '2026-12-08')], 7),
+    ).toBe(
+      'El martes 8 de diciembre se queda con Leg, porque ya lo has empezado. El jueves 10 de ' +
+        'diciembre volverá a lo que dice el programa.',
+    )
+  })
+
+  test('hecho_ese_mismo_dia_y_terminado', () => {
+    // Otra sesión en curso no cambia nada: la que cuenta el día no es esa.
+    expect(
+      cuerpoDeRestablecer(['2026-12-10'], [seQueda('2026-12-08', 'Leg', 7, '2026-12-08')], 8),
+    ).toBe(
+      'El martes 8 de diciembre se queda con Leg, porque ya lo entrenaste ese día. El jueves 10 ' +
+        'de diciembre volverá a lo que dice el programa.',
+    )
+  })
+
+  test('varios_se_quedan_cada_uno_con_su_frase_en_el_orden_dado', () => {
+    expect(
+      cuerpoDeRestablecer(
+        ['2026-12-13'],
+        [
+          seQueda('2026-12-10', 'Leg', 7, '2026-12-07'),
+          seQueda('2026-12-12', 'Pull', 8, '2026-12-08'),
+        ],
+        null,
+      ),
+    ).toBe(
+      'El jueves 10 de diciembre se queda con Leg, porque ya lo entrenaste el lunes 7 de ' +
+        'diciembre. El sábado 12 de diciembre se queda con Pull, porque ya lo entrenaste el ' +
+        'martes 8 de diciembre. El domingo 13 de diciembre volverá a lo que dice el programa.',
+    )
+  })
+
+  test('una_fecha_de_otro_año_lleva_el_año_y_una_de_este_no', () => {
+    // Regla del autor: una fecha lleva el año si no es de este año (hoy, en estos tests, es el
+    // martes 10 de noviembre de 2026).
+    expect(
+      cuerpoDeRestablecer(['2027-01-03'], [seQueda('2027-01-02', 'Push', 7, '2026-12-29')], null),
+    ).toBe(
+      'El sábado 2 de enero de 2027 se queda con Push, porque ya lo entrenaste el martes 29 de ' +
+        'diciembre. El domingo 3 de enero de 2027 volverá a lo que dice el programa.',
     )
   })
 })

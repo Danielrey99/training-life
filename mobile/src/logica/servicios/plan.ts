@@ -59,7 +59,12 @@ export function diasDelPlan(ctx: Contexto, desde: string, hasta: string): DiaPla
  * Como `diasDelPlan`, pero sin validar el rango: para quien necesita días de margen (el
  * seguimiento). Un número fijo de consultas, sea cual sea el rango.
  */
-export function resolverDias(ctx: Contexto, desde: string, hasta: string): DiaPlan[] {
+export function resolverDias(
+  ctx: Contexto,
+  desde: string,
+  hasta: string,
+  conExcepciones = true,
+): DiaPlan[] {
   const { bd } = ctx
   const periodos = bd.todas<{ programa_id: number; desde: string; hasta: string | null }>(
     'SELECT programa_id, desde, hasta FROM programa_periodos' +
@@ -83,14 +88,18 @@ export function resolverDias(ctx: Contexto, desde: string, hasta: string): DiaPl
             ' ORDER BY dia_semana, id',
           ...programaIds,
         )
+  // Sin excepciones, lo que diría el programa: lo que quedaría al restablecer los días
+  // cambiados (ver `alRestablecer`).
   const excepciones = new Map(
-    bd
-      .todas<{ fecha: string; rutina_id: number | null }>(
-        'SELECT fecha, rutina_id FROM excepciones_del_plan WHERE fecha >= ? AND fecha <= ?',
-        desde,
-        hasta,
-      )
-      .map((e) => [e.fecha, e.rutina_id] as [string, number | null]),
+    !conExcepciones
+      ? []
+      : bd
+          .todas<{ fecha: string; rutina_id: number | null }>(
+            'SELECT fecha, rutina_id FROM excepciones_del_plan WHERE fecha >= ? AND fecha <= ?',
+            desde,
+            hasta,
+          )
+          .map((e) => [e.fecha, e.rutina_id] as [string, number | null]),
   )
   const rutinas = porIds<FilaRutina>(bd, 'rutinas', [
     ...filasDias.map((d) => d.rutina_id),

@@ -346,6 +346,7 @@ const LLAMADAS: Record<keyof Api, [Llamada, 'bien' | 404]> = {
   planificarDia: [(api) => api.planificarDia(FUTURO, null), 'bien'],
   // Sin nada planificado ese día, el 404 de la app («Ese día no estaba cambiado…»).
   restablecerDia: [(api) => api.restablecerDia(FUTURO), 404],
+  avisoDeRestablecer: [(api) => api.avisoDeRestablecer('2026-09-16', FUTURO), 'bien'],
   restablecerRango: [(api) => api.restablecerRango('2026-09-16', FUTURO), 'bien'],
   resumen: [(api) => api.resumen('2026-08'), 'bien'],
 }
@@ -502,6 +503,21 @@ test('restablecer_la_semana_solo_quita_los_dias_del_rango', async () => {
   await api.restablecerRango('2026-09-16', '2026-09-20')
 
   expect((await api.excepciones()).map((e) => e.fecha)).toEqual(['2026-09-25'])
+})
+
+test('el_aviso_de_restablecer_solo_cuenta_los_dias_del_rango', async () => {
+  // Con `desde` y `hasta` cambiados de sitio sería un 422 de rango al revés; sin el rango, el
+  // del día 25 también saldría.
+  const { api, cliente } = conHistorial()
+
+  const aviso = await api.avisoDeRestablecer('2026-09-16', '2026-09-20')
+
+  expect(aviso).toEqual({ se_restablecen: ['2026-09-18'], se_quedan: [] })
+  expect(aviso).toEqual(
+    cliente.get('/plan/excepciones/aviso-de-restablecer?desde=2026-09-16&hasta=2026-09-20').json(),
+  )
+  // Y no escribe: los dos días siguen cambiados.
+  expect((await api.excepciones()).map((e) => e.fecha)).toEqual(['2026-09-18', '2026-09-25'])
 })
 
 test('borrar_con_modo_ocultar_oculta_en_vez_de_pedir_el_modo', async () => {

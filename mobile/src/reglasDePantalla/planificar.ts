@@ -1,10 +1,11 @@
 /**
  * Las reglas de H4 · Planificar que no necesitan React Native, para probarlas sin él: las
- * semanas de la lista, el orden de las rutinas en la hoja de un día y los porqués de los 409.
+ * semanas de la lista, el orden de las rutinas en la hoja de un día, los porqués de los 409 y
+ * lo que dice la confirmación de restablecer la semana.
  * Copia de las funciones de `web/src/paginas/historial/Planificar.tsx`.
  */
-import type { DiaSeguimiento, Programa, RutinaDeHoy } from '../logica/tipos'
-import { conArticulo, diaDeLaSemana, fechaEnFrase, nombreDelDia, sumarDias } from '../utiles/fechas'
+import type { DiaQueSeQueda, DiaSeguimiento, Programa, RutinaDeHoy } from '../logica/tipos'
+import { conArticulo, diaDeLaSemana, nombreDelDia, sumarDias } from '../utiles/fechas'
 
 export type Semana = { lunes: string; domingo: string; dias: DiaSeguimiento[] }
 
@@ -97,18 +98,34 @@ export function porQueNoSePuede(rutina: string, fecha: string, hechoEl: string, 
   )
 }
 
-/** El porqué del 409 al restablecer una semana: lo hecho se quedaría sin día. */
-export function porQueNoSeRestablece(rutina: string, hechoEl: string, oculta: boolean) {
-  if (oculta) {
-    return (
-      `El ${rutina} que hiciste ${conArticulo(hechoEl)} se quedaría sin ningún día de esta ` +
-      `semana en el que contar, y ${rutina} está oculta, así que no puede ir a otro día. ` +
-      `Muestra ${rutina} desde la pestaña Programas o borra la sesión del ` +
-      `${fechaEnFrase(hechoEl, false)}, y después restablece la semana.`
-    )
-  }
-  return (
-    `El ${rutina} que hiciste ${conArticulo(hechoEl)} se quedaría sin ningún día de esta ` +
-    `semana en el que contar. Restablece los días uno a uno, dejando algún día con ${rutina}.`
-  )
+/**
+ * Lo que dice la confirmación de *Restablecer la semana*: primero cada día que se queda como
+ * está porque ya se entrenó (y cuándo), después los que vuelven al programa. `enCurso` es la
+ * sesión que se está haciendo, si hay alguna: esa aún no está entrenada, está empezada.
+ */
+export function cuerpoDeRestablecer(
+  seRestablecen: readonly string[],
+  seQuedan: readonly DiaQueSeQueda[],
+  enCurso: number | null,
+) {
+  const quedan = seQuedan.map((dia) => {
+    const hecho = dia.cubierto_por
+    const porque =
+      hecho.entrenamiento_id === enCurso
+        ? 'porque ya lo has empezado'
+        : hecho.fecha === dia.fecha
+          ? 'porque ya lo entrenaste ese día'
+          : `porque ya lo entrenaste ${conArticulo(hecho.fecha)}`
+    return `${mayuscula(conArticulo(dia.fecha))} se queda con ${dia.rutina.nombre}, ${porque}.`
+  })
+  const n = seRestablecen.length
+  const vuelven =
+    seQuedan.length === 0
+      ? n === 1
+        ? 'El día que cambiaste volverá a lo que dice el programa.'
+        : `Los ${n} días que cambiaste volverán a lo que dice el programa.`
+      : n === 1
+        ? `${mayuscula(conArticulo(seRestablecen[0]))} volverá a lo que dice el programa.`
+        : `Los otros ${n} días que cambiaste volverán a lo que dice el programa.`
+  return [...quedan, vuelven].join(' ')
 }

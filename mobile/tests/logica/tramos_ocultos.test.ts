@@ -474,29 +474,34 @@ function restablecer_la_semana() {
   return cliente.delete('/plan/excepciones', { params: { desde: HOY, hasta: DOMINGO_20 } })
 }
 
-test('restablecer_la_semana_con_la_rutina_oculta_da_409_de_oculta_y_no_cambia_nada', () => {
-  // El jueves se cambió a Leg y se adelantó el martes; Leg se oculta. Restablecer la semana
-  // deja el jueves sin Leg, y el viernes, su día del programa, es descanso mientras esté
-  // oculta: 409 con el texto de oculta, y ni la sesión ni el plan cambian.
+test('restablecer_la_semana_con_la_rutina_oculta_deja_el_dia_hecho_como_esta', () => {
+  // El jueves se cambió a Leg y se adelantó el martes; Leg se oculta. Si el jueves volviera al
+  // programa, el viernes, el día de Leg, es descanso mientras esté oculta: la sesión se
+  // quedaría sin día. Restablecer la semana no se bloquea (antes daba un 409 y no restablecía
+  // nada): deja el jueves como está y la sesión sigue contándolo.
   expect(planificar(cliente, JUEVES_17, ppl.Leg).status_code).toBe(200)
   const adelantada = hecha(MARTES_15, ppl.Leg, JUEVES_17)
   ocultar(ppl.Leg)
 
   const respuesta = restablecer_la_semana()
 
-  expect([respuesta.status_code, respuesta.text]).toEqual([409, respuesta.text])
-  expect(respuesta.json().detail).toEqual(
-    sin_dia_para_ella(MARTES_15, JUEVES_17, 'Leg', adelantada, true),
-  )
+  expect([respuesta.status_code, respuesta.text]).toEqual([204, respuesta.text])
   expect(cubre(cliente, adelantada)).toBe(JUEVES_17)
   expect(fechas_cambiadas()).toEqual([JUEVES_17])
+  const jueves = seguimiento(cliente, JUEVES_17)[JUEVES_17]
+  expect(jueves.estado).toBe('movido')
+  expect(jueves.cubierto_por.entrenamiento_id).toBe(adelantada)
 })
 
 test('tras_mostrar_la_rutina_restablecer_la_semana_lleva_lo_adelantado_a_su_dia', () => {
+  // Con Leg oculta, restablecer deja el jueves (no hay otro día de Leg); tras mostrarla, el
+  // viernes vuelve a ser Leg y restablecer ya lo devuelve al programa.
   expect(planificar(cliente, JUEVES_17, ppl.Leg).status_code).toBe(200)
   const adelantada = hecha(MARTES_15, ppl.Leg, JUEVES_17)
   ocultar(ppl.Leg)
-  expect(restablecer_la_semana().status_code).toBe(409)
+  expect(restablecer_la_semana().status_code).toBe(204)
+  expect(cubre(cliente, adelantada)).toBe(JUEVES_17)
+  expect(fechas_cambiadas()).toEqual([JUEVES_17])
 
   mostrar(ppl.Leg)
   const respuesta = restablecer_la_semana()

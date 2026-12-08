@@ -7,15 +7,17 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.fechas import fecha_en_texto, hoy
 from app.models import ExcepcionDelPlan
-from app.plan import buscar_excepcion, poner_excepcion, validar_rango
+from app.plan import buscar_excepcion, poner_excepcion
 from app.routers.rutinas import obtener_rutina_visible
 from app.schemas import (
+    AvisoDeRestablecerOut,
     DiaSeguimientoOut,
     ExcepcionOut,
     ExcepcionUpdate,
     HoyOut,
 )
 from app.seguimiento import (
+    al_restablecer,
     coberturas_en_juego,
     reubicar_coberturas,
     resumen_de_hoy,
@@ -95,6 +97,19 @@ def listar_excepciones(
     return db.scalars(stmt.order_by(ExcepcionDelPlan.fecha)).all()
 
 
+@router.get("/excepciones/aviso-de-restablecer", response_model=AvisoDeRestablecerOut)
+def aviso_de_restablecer(
+    desde: date,
+    hasta: date,
+    db: Session = Depends(get_db),
+):
+    """Lo que haría *Restablecer la semana* con este rango, sin hacerlo: los días que
+    volverían al programa y los que se quedarían como están porque ya se entrenaron
+    (ver `al_restablecer`). Con esto, la confirmación lo cuenta antes.
+    """
+    return al_restablecer(db, desde, hasta)
+
+
 @router.put("/excepciones/{fecha}", response_model=ExcepcionOut)
 def planificar_dia(
     fecha: date,
@@ -151,14 +166,15 @@ def restablecer_rango(
     """*Restablecer la semana*: devuelve al programa los días del rango, de hoy en
     adelante. Los días ya pasados no se tocan: el pasado no se planifica. Lo hecho
     por adelantado se reubica como al planificar.
+
+    No se bloquea: un día ya entrenado que se quedaría sin sitio se deja como está, y
+    el resto vuelve (lo mismo que cuenta antes `GET .../aviso-de-restablecer`). El 409
+    de `reubicar_coberturas` queda solo de red: si la simulación no cuadrara, no se
+    guarda nada.
     """
-    validar_rango(desde, hasta)
+    aviso = al_restablecer(db, desde, hasta)
     contaban = coberturas_en_juego(db)
-    db.execute(
-        delete(ExcepcionDelPlan).where(
-            ExcepcionDelPlan.fecha >= max(desde, hoy()),
-            ExcepcionDelPlan.fecha <= hasta,
-        )
-    )
+    if aviso.se_restablecen:
+        db.execute(delete(ExcepcionDelPlan).where(ExcepcionDelPlan.fecha.in_(aviso.se_restablecen)))
     reubicar_coberturas(db, contaban)
     db.commit()

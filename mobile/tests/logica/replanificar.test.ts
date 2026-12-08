@@ -5,22 +5,26 @@
  * Si el Leg del viernes se hizo el martes y en Planificar se mueve el Leg al sábado, la
  * sesión del martes pasa a contar el sábado: lo hecho sigue a su rutina. Si el cambio la
  * dejara sin ningún día de esta semana con su rutina, no se permite (409) y no se guarda
- * nada. Al editar el programa, en cambio, el día ya hecho se queda como estaba y el cambio
- * empieza la semana siguiente.
+ * nada; *Restablecer la semana*, en cambio, deja ese día como está y devuelve el resto. Al
+ * editar el programa, el día ya hecho se queda como estaba y el cambio empieza la semana
+ * siguiente.
  *
  * Todos parten de la semana de `apoyo/semana.ts`: hoy es el miércoles 16 de septiembre de
  * 2026, con Push los lunes, Pull los miércoles y Leg los viernes.
  */
-import { cambiar_dias, planificar } from '../apoyo/ayudas'
+import { cambiar_dias, planificar, rango_invertido } from '../apoyo/ayudas'
 import { crearCliente, type Entorno } from '../apoyo/cliente'
 import { grupo_muscular_id as grupoMuscular, ppl as montarPpl } from '../apoyo/conftest'
 import { insertar } from '../apoyo/filas'
 import {
   DOMINGO_20,
+  DOMINGO_27,
   HOY,
   JUEVES_17,
   LUNES_14,
+  LUNES_21,
   MARTES_15,
+  MIERCOLES_23,
   SABADO_19,
   VIERNES_18,
   VIERNES_25,
@@ -103,6 +107,18 @@ test('restablecer_un_dia_reubica_lo_que_contaba', () => {
   expect(cubre(cliente, adelantada)).toBe(VIERNES_18)
 })
 
+/**
+ * Hoy cambiado a Leg y el viernes a Pull; el Leg de hoy hecho el lunes y el Pull del viernes el
+ * martes. Devuelve las dos sesiones (Leg, Pull).
+ */
+function adelantos_cruzados(): [number, number] {
+  expect(planificar(cliente, HOY, ppl.Leg).status_code).toBe(200)
+  expect(planificar(cliente, VIERNES_18, ppl.Pull).status_code).toBe(200)
+  const leg = hecha(LUNES_14, ppl.Leg, HOY)
+  const pull = hecha(MARTES_15, ppl.Pull, VIERNES_18)
+  return [leg, pull]
+}
+
 test('dos_adelantos_que_se_cruzan_el_dia_al_restablecer_la_semana', () => {
   // Hoy se cambió a Leg y el viernes a Pull; el Leg de hoy se hizo el lunes y el Pull del
   // viernes el martes. Al restablecer la semana, hoy vuelve a Pull y el viernes a Leg: cada
@@ -110,10 +126,7 @@ test('dos_adelantos_que_se_cruzan_el_dia_al_restablecer_la_semana', () => {
   // unicidad de `cubre_fecha` (por eso se reubican en dos fases). Antes se probaba con
   // `POST /plan/intercambiar`, que ya no existe; el intercambio de la pantalla de hoy, en
   // `intercambiar.test.ts`.
-  expect(planificar(cliente, HOY, ppl.Leg).status_code).toBe(200)
-  expect(planificar(cliente, VIERNES_18, ppl.Pull).status_code).toBe(200)
-  const leg = hecha(LUNES_14, ppl.Leg, HOY)
-  const pull = hecha(MARTES_15, ppl.Pull, VIERNES_18)
+  const [leg, pull] = adelantos_cruzados()
 
   const respuesta = cliente.delete('/plan/excepciones', {
     params: { desde: HOY, hasta: VIERNES_18 },
@@ -148,6 +161,238 @@ test('no_va_a_un_dia_que_ya_cuenta_otra_sesion', () => {
 
   expect(cubre(cliente, viernes)).toBe(DOMINGO_20)
   expect(cubre(cliente, sabado)).toBe(SABADO_19)
+})
+
+// --- Restablecer la semana sin bloquearse -----------------------------------
+//
+// *Restablecer la semana* devuelve al programa los días que puede y deja como están los que,
+// al volver, dejarían sin ningún día de esta semana una sesión ya hecha. El
+// `GET .../aviso-de-restablecer` cuenta lo mismo antes, sin escribir.
+
+function aviso_de_restablecer(desde: string, hasta: string) {
+  return cliente.get('/plan/excepciones/aviso-de-restablecer', { params: { desde, hasta } })
+}
+
+function restablecer(desde: string, hasta: string) {
+  return cliente.delete('/plan/excepciones', { params: { desde, hasta } })
+}
+
+function fechas_cambiadas(): string[] {
+  return cliente
+    .get('/plan/excepciones')
+    .json()
+    .map((excepcion: any) => excepcion.fecha)
+}
+
+/** Un día de `se_quedan`, como lo da el aviso. */
+function se_queda(
+  fecha: string,
+  rutina_id: number,
+  nombre: string,
+  entrenamiento_id: number,
+  hecha_el: string,
+  oculto_desde: string | null = null,
+) {
+  return {
+    fecha,
+    rutina: { id: rutina_id, nombre, oculto_desde },
+    cubierto_por: { entrenamiento_id, fecha: hecha_el },
+  }
+}
+
+/**
+ * El jueves cambiado a Leg, el sábado a Push y el domingo a Pull, y el Push del sábado hecho
+ * el martes. Si el sábado volviera al programa (descanso), al Push no le quedaría ningún día
+ * de aquí al domingo: el del lunes ya pasó. Devuelve la sesión.
+ */
+function push_del_sabado_adelantado(): number {
+  for (const [fecha, rutina] of [
+    [JUEVES_17, 'Leg'],
+    [SABADO_19, 'Push'],
+    [DOMINGO_20, 'Pull'],
+  ]) {
+    expect(planificar(cliente, fecha, ppl[rutina]).status_code).toBe(200)
+  }
+  return hecha(MARTES_15, ppl.Push, SABADO_19)
+}
+
+test('restablecer_la_semana_deja_el_dia_ya_hecho_que_se_quedaria_sin_sitio', () => {
+  // El aviso cuenta que vuelven el jueves y el domingo y que el sábado se queda con su Push,
+  // sin escribir nada; el DELETE hace justo eso. Antes, el DELETE daba un 409 y no
+  // restablecía ningún día.
+  const adelantada = push_del_sabado_adelantado()
+
+  const aviso = aviso_de_restablecer(HOY, DOMINGO_20)
+
+  expect([aviso.status_code, aviso.text]).toEqual([200, aviso.text])
+  expect(aviso.json()).toEqual({
+    se_restablecen: [JUEVES_17, DOMINGO_20],
+    se_quedan: [se_queda(SABADO_19, ppl.Push, 'Push', adelantada, MARTES_15)],
+  })
+  // El aviso no escribe.
+  expect(fechas_cambiadas()).toEqual([JUEVES_17, SABADO_19, DOMINGO_20])
+
+  const respuesta = restablecer(HOY, DOMINGO_20)
+
+  expect([respuesta.status_code, respuesta.text]).toEqual([204, respuesta.text])
+  expect(fechas_cambiadas()).toEqual([SABADO_19])
+  expect(cubre(cliente, adelantada)).toBe(SABADO_19)
+  const sabado = seguimiento(cliente, SABADO_19)[SABADO_19]
+  expect([sabado.estado, sabado.cubierto_por.entrenamiento_id]).toEqual(['movido', adelantada])
+})
+
+test('restablecer_este_dia_sobre_el_que_se_queda_sigue_dando_409', () => {
+  // *Restablecer este día* no cambia: sobre el sábado del test anterior sigue pidiendo mover
+  // o borrar la sesión, y no toca nada.
+  const adelantada = push_del_sabado_adelantado()
+
+  const respuesta = cliente.delete(`/plan/excepciones/${SABADO_19}`)
+
+  expect([respuesta.status_code, respuesta.text]).toEqual([409, respuesta.text])
+  expect(respuesta.json().detail).toEqual(
+    sin_dia_para_ella(MARTES_15, SABADO_19, 'Push', adelantada),
+  )
+  expect(fechas_cambiadas()).toEqual([JUEVES_17, SABADO_19, DOMINGO_20])
+  expect(cubre(cliente, adelantada)).toBe(SABADO_19)
+})
+
+test('restablecer_la_semana_deja_tambien_el_dia_que_se_queda_sin_sitio_por_otro_que_se_queda', () => {
+  // Los adelantos cruzados de `dos_adelantos_que_se_cruzan…`, con Leg oculta. Hoy no puede
+  // volver a Pull: el Leg del lunes iría al viernes, que es descanso mientras Leg esté
+  // oculta. Al dejar hoy con Leg, el Pull del martes, que iría a hoy, tampoco tiene sitio, y
+  // el viernes también se queda. Salen los dos, por fecha, y restablecer no cambia nada.
+  const [leg, pull] = adelantos_cruzados()
+  expect(cliente.delete(`/rutinas/${ppl.Leg}`, { params: { modo: 'ocultar' } }).status_code).toBe(
+    204,
+  )
+
+  const aviso = aviso_de_restablecer(HOY, DOMINGO_20)
+
+  expect([aviso.status_code, aviso.text]).toEqual([200, aviso.text])
+  expect(aviso.json()).toEqual({
+    se_restablecen: [],
+    se_quedan: [
+      se_queda(HOY, ppl.Leg, 'Leg', leg, LUNES_14, HOY),
+      se_queda(VIERNES_18, ppl.Pull, 'Pull', pull, MARTES_15),
+    ],
+  })
+
+  const respuesta = restablecer(HOY, DOMINGO_20)
+
+  expect([respuesta.status_code, respuesta.text]).toEqual([204, respuesta.text])
+  expect(fechas_cambiadas()).toEqual([HOY, VIERNES_18])
+  expect(cubre(cliente, leg)).toBe(HOY)
+  expect(cubre(cliente, pull)).toBe(VIERNES_18)
+})
+
+test.each([
+  ['terminada', true],
+  ['en-curso-sin-series', false],
+])('restablecer_la_semana_deja_hoy_si_ya_se_ha_entrenado_hoy (%s)', (_, terminada) => {
+  // Hoy cambiado a Brazos, que no está en el programa, y entrenado hoy: si hoy volviera a
+  // Pull, la sesión no tendría ningún día con Brazos. Se queda, con la sesión de hoy (también
+  // la que acaba de empezar, sin series: está en curso y cuenta), y el jueves cambiado vuelve.
+  const brazos = cliente.post('/rutinas', { json: { nombre: 'Brazos' } }).json().id
+  expect(planificar(cliente, HOY, brazos).status_code).toBe(200)
+  expect(planificar(cliente, JUEVES_17, ppl.Leg).status_code).toBe(200)
+  let de_hoy: number
+  if (terminada) {
+    de_hoy = hecha(HOY, brazos, HOY)
+    expect(cliente.post(`/entrenamientos/${de_hoy}/terminar`).status_code).toBe(200)
+  } else {
+    const respuesta = sesion(cliente, HOY, brazos, HOY)
+    expect([respuesta.status_code, respuesta.text]).toEqual([201, respuesta.text])
+    de_hoy = respuesta.json().id
+  }
+
+  const aviso = aviso_de_restablecer(HOY, DOMINGO_20)
+
+  expect([aviso.status_code, aviso.text]).toEqual([200, aviso.text])
+  expect(aviso.json()).toEqual({
+    se_restablecen: [JUEVES_17],
+    se_quedan: [se_queda(HOY, brazos, 'Brazos', de_hoy, HOY)],
+  })
+  expect(restablecer(HOY, DOMINGO_20).status_code).toBe(204)
+  expect(fechas_cambiadas()).toEqual([HOY])
+  expect(cubre(cliente, de_hoy)).toBe(HOY)
+})
+
+test('el_aviso_de_dos_adelantos_que_se_cruzan_no_deja_ningun_dia', () => {
+  // Cada sesión pierde su día, pero tiene el de la otra: vuelven los dos, aunque a mitad de la
+  // simulación ninguna cabría en un día ya contado.
+  adelantos_cruzados()
+
+  const aviso = aviso_de_restablecer(HOY, VIERNES_18)
+
+  expect([aviso.status_code, aviso.text]).toEqual([200, aviso.text])
+  expect(aviso.json()).toEqual({ se_restablecen: [HOY, VIERNES_18], se_quedan: [] })
+})
+
+test('restablecer_varias_semanas_quita_las_siguientes_aunque_esta_deje_alguno', () => {
+  // Lo hecho por adelantado solo cuenta días de hoy al domingo: el sábado se queda, pero los
+  // cambios de la semana siguiente vuelven siempre. El lunes 14, ya pasado, ni sale en el
+  // aviso ni se quita.
+  const adelantada = push_del_sabado_adelantado()
+  // El pasado no se planifica por la API: el día cambiado se mete en la base.
+  insertar(entorno.bd, 'excepciones_del_plan', {
+    fecha: LUNES_14,
+    rutina_id: ppl.Pull,
+    created_at: '2026-09-10T20:00:00+00:00',
+    updated_at: '2026-09-10T20:00:00+00:00',
+  })
+  for (const fecha of [LUNES_21, MIERCOLES_23]) {
+    expect(planificar(cliente, fecha, ppl.Leg).status_code).toBe(200)
+  }
+
+  const aviso = aviso_de_restablecer(LUNES_14, DOMINGO_27)
+
+  expect([aviso.status_code, aviso.text]).toEqual([200, aviso.text])
+  expect(aviso.json()).toEqual({
+    se_restablecen: [JUEVES_17, DOMINGO_20, LUNES_21, MIERCOLES_23],
+    se_quedan: [se_queda(SABADO_19, ppl.Push, 'Push', adelantada, MARTES_15)],
+  })
+
+  expect(restablecer(LUNES_14, DOMINGO_27).status_code).toBe(204)
+  expect(fechas_cambiadas()).toEqual([LUNES_14, SABADO_19])
+})
+
+test('el_aviso_solo_de_la_semana_siguiente_las_restablece_todas', () => {
+  // Lo adelantado de esta semana no tiene nada que ver con la siguiente: el sábado, que se
+  // quedaría en esta, ni sale.
+  push_del_sabado_adelantado()
+  expect(planificar(cliente, LUNES_21, ppl.Leg).status_code).toBe(200)
+
+  const aviso = aviso_de_restablecer(LUNES_21, DOMINGO_27)
+
+  expect([aviso.status_code, aviso.text]).toEqual([200, aviso.text])
+  expect(aviso.json()).toEqual({ se_restablecen: [LUNES_21], se_quedan: [] })
+})
+
+test('el_aviso_sin_nada_cambiado_da_las_listas_vacias', () => {
+  // Con una sesión adelantada que no depende de ningún cambio: no tiene nada que contar.
+  leg_adelantado()
+
+  const aviso = aviso_de_restablecer(HOY, DOMINGO_20)
+
+  expect([aviso.status_code, aviso.text]).toEqual([200, aviso.text])
+  expect(aviso.json()).toEqual({ se_restablecen: [], se_quedan: [] })
+})
+
+test('el_aviso_con_el_rango_al_reves_da_422', () => {
+  const aviso = aviso_de_restablecer(DOMINGO_20, HOY)
+
+  expect(aviso.status_code).toBe(422)
+  expect(aviso.json().detail).toBe(rango_invertido(DOMINGO_20, HOY))
+})
+
+test.each(['desde', 'hasta'])('el_aviso_sin_alguna_de_las_fechas_da_422 (%s)', (falta) => {
+  const params: Record<string, string> = { desde: HOY, hasta: DOMINGO_20 }
+  delete params[falta]
+
+  const aviso = cliente.get('/plan/excepciones/aviso-de-restablecer', { params })
+
+  expect(aviso.status_code).toBe(422)
+  expect(aviso.json().detail[0].loc).toEqual(['query', falta])
 })
 
 // --- Editar el programa ---------------------------------------------------

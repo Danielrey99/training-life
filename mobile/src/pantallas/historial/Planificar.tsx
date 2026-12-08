@@ -20,16 +20,22 @@ import { FalloAlCargar } from '../../componentes/FalloAlCargar'
 import { Hoja } from '../../componentes/Hoja'
 import { Icono } from '../../componentes/Icono'
 import { TextoCentrado } from '../../componentes/TextoCentrado'
-import { AvisoDeLaWeb, ErrorDeApi, textoDelFallo } from '../../logica/api'
-import type { DiaSeguimiento, Hoy, Programa, RutinaDeHoy } from '../../logica/tipos'
+import { ErrorDeApi, textoDelFallo } from '../../logica/api'
+import type {
+  AvisoDeRestablecer,
+  DiaSeguimiento,
+  Hoy,
+  Programa,
+  RutinaDeHoy,
+} from '../../logica/tipos'
 import { api } from '../../plataforma/api'
 import {
   domingoDe,
   enSemanas,
   etiquetaDelDia,
   lunesDe,
+  cuerpoDeRestablecer,
   porQueNoSePuede,
-  porQueNoSeRestablece,
   rutinasDeLaHoja,
   type Semana,
 } from '../../reglasDePantalla/planificar'
@@ -74,6 +80,9 @@ export function Planificar() {
   const [dias, setDias] = useState<DiaSeguimiento[]>([])
   const [error, setError] = useState<unknown>(null)
   const [lectura, setLectura] = useState(0)
+  // Qué haría *Restablecer esta semana*: solo de esta, la única en la que lo ya entrenado
+  // puede dejar un día como está (lo adelantado solo cuenta días de hoy al domingo).
+  const [aviso, setAviso] = useState<AvisoDeRestablecer | null>(null)
   const [abierto, setAbierto] = useState<DiaSeguimiento | null>(null)
   const [confirmando, setConfirmando] = useState<Confirmacion | null>(null)
   const cargandoMas = useRef(false)
@@ -85,14 +94,15 @@ export function Planificar() {
     async function cargar() {
       try {
         const [leido, programas] = await Promise.all([api.hoy(), api.programas()])
-        const lista = await leerDias(
-          leido.fecha,
-          sumarDias(domingoDe(leido.fecha), 7 * (SEMANAS_POR_TANDA - 1)),
-        )
+        const [lista, leidoAviso] = await Promise.all([
+          leerDias(leido.fecha, sumarDias(domingoDe(leido.fecha), 7 * (SEMANAS_POR_TANDA - 1))),
+          api.avisoDeRestablecer(leido.fecha, domingoDe(leido.fecha)),
+        ])
         if (!vigente) return
         setResumen(leido)
         setPrograma(programas.find((uno) => uno.activo) ?? null)
         setDias(lista)
+        setAviso(leidoAviso)
         setError(null)
       } catch (fallo) {
         if (vigente) setError(fallo)
@@ -110,9 +120,13 @@ export function Planificar() {
     // Tras un cambio que ya se hizo: si releer falla, lo dice la pantalla, no el diálogo ni
     // la hoja, que se cierran (si no, harían creer que el cambio no se hizo).
     try {
-      const lista = await leerDias(resumen.fecha, ultimo)
+      const [lista, leidoAviso] = await Promise.all([
+        leerDias(resumen.fecha, ultimo),
+        api.avisoDeRestablecer(resumen.fecha, domingoDe(resumen.fecha)),
+      ])
       // Las semanas que llegaron mientras tanto se conservan.
       setDias((antes) => [...lista, ...antes.filter((dia) => dia.fecha > ultimo)])
+      setAviso(leidoAviso)
     } catch (fallo) {
       setError(fallo)
     }
@@ -158,32 +172,20 @@ export function Planificar() {
     return datos ? cuantosEjercicios(datos.ejercicios) : ''
   }
 
-  function pedirRestablecerSemana(semana: Semana) {
-    const cambiados = semana.dias.filter((dia) => dia.origen === 'excepcion').length
-    const esta = semana.lunes === lunesDe(hoy)
+  function pedirRestablecerSemana(semana: Semana, esta: boolean) {
+    // En las semanas siguientes no hay nada entrenado: vuelven todos los días cambiados.
+    const cambiados = semana.dias.filter((dia) => dia.origen === 'excepcion').map((d) => d.fecha)
+    const enCurso = dias.find((dia) => dia.sesion?.en_curso)?.sesion?.entrenamiento_id ?? null
     setConfirmando({
       titulo: esta
         ? '¿Restablecer esta semana?'
         : `¿Restablecer la semana del ${diaYMesConAnio(semana.lunes)}?`,
       cuerpo:
-        cambiados === 1
-          ? 'El día que cambiaste volverá a lo que dice el programa.'
-          : `Los ${cambiados} días que cambiaste volverán a lo que dice el programa.`,
+        esta && aviso
+          ? cuerpoDeRestablecer(aviso.se_restablecen, aviso.se_quedan, enCurso)
+          : cuerpoDeRestablecer(cambiados, [], enCurso),
       alConfirmar: async () => {
-        try {
-          await api.restablecerRango(semana.dias[0].fecha, semana.domingo)
-        } catch (fallo) {
-          // El único 409: lo hecho por adelantado se quedaría sin día. El texto de la lógica
-          // lleva fechas ISO; se cuenta con las palabras del aviso de cambiar un día.
-          const sinDia = fallo instanceof ErrorDeApi && fallo.estado === 409
-          const fecha = sinDia ? (fallo.detalle as { fecha?: string } | null)?.fecha : undefined
-          const dia = semana.dias.find((uno) => uno.cubierto_por?.fecha === fecha && uno.rutina)
-          if (dia?.rutina && fecha)
-            throw new AvisoDeLaWeb(
-              porQueNoSeRestablece(dia.rutina.nombre, fecha, Boolean(dia.rutina.oculto_desde)),
-            )
-          throw fallo
-        }
+        await api.restablecerRango(semana.dias[0].fecha, semana.domingo)
         await recargar()
         setConfirmando(null)
       },
@@ -212,7 +214,11 @@ export function Planificar() {
 
         {semanas.map((semana) => {
           const esta = semana.lunes === lunesDe(hoy)
-          const hayCambios = semana.dias.some((dia) => dia.origen === 'excepcion')
+          // En esta semana, solo si algún día puede volver: si todos se quedan porque ya se
+          // entrenaron, el botón no haría nada.
+          const hayCambios = esta
+            ? (aviso?.se_restablecen.length ?? 0) > 0
+            : semana.dias.some((dia) => dia.origen === 'excepcion')
           return (
             <View key={semana.lunes} style={e.seccion}>
               <View style={e.semana}>
@@ -222,7 +228,7 @@ export function Planificar() {
                 {hayCambios && (
                   <Pressable
                     accessibilityRole="button"
-                    onPress={() => pedirRestablecerSemana(semana)}
+                    onPress={() => pedirRestablecerSemana(semana, esta)}
                     style={e.restablecer}
                   >
                     <Text style={e.restablecerTexto}>

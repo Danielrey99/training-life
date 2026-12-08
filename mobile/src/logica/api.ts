@@ -9,6 +9,7 @@
  */
 
 import type {
+  AvisoDeRestablecer,
   AvisoDeBorrarEjercicio,
   AvisoDeBorrarHueco,
   AvisoDeBorrarRutina,
@@ -82,15 +83,12 @@ function motivoDelFallo(detail: unknown): string | null {
 const FALLO_DE_LA_APP = 'Algo ha fallado. Inténtalo de nuevo.'
 const DATO_NO_VALIDO = 'Algún dato no es válido. Revísalo e inténtalo de nuevo.'
 
-/** Un fallo que la propia pantalla explica con sus palabras: `textoDelFallo` lo enseña tal cual. */
-export class AvisoDeLaWeb extends Error {}
-
 /**
  * Lo que se enseña de un fallo cualquiera (copia de la web). Uno que no es de la app se
  * apunta antes: en pantalla solo dice «Algo ha fallado».
  */
 export function textoDelFallo(fallo: unknown): string {
-  if (fallo instanceof ErrorDeApi || fallo instanceof AvisoDeLaWeb) return fallo.message
+  if (fallo instanceof ErrorDeApi) return fallo.message
   apuntarFallo(fallo)
   return FALLO_DE_LA_APP
 }
@@ -307,7 +305,15 @@ export function crearApi(ctx: Contexto) {
       peticion<Excepcion>(`/plan/excepciones/${fecha}`, conCuerpo('PUT', { rutina_id: rutinaId })),
     /** *Restablecer este día*: vuelve a lo que diga el programa. */
     restablecerDia: (fecha: string) => peticion<void>(`/plan/excepciones/${fecha}`, BORRAR),
-    /** *Restablecer la semana*: solo toca los días de hoy en adelante. */
+    /** Qué haría *Restablecer la semana* con estos días, sin hacerlo. */
+    avisoDeRestablecer: (desde: string, hasta: string) =>
+      peticion<AvisoDeRestablecer>(
+        `/plan/excepciones/aviso-de-restablecer${consulta({ desde, hasta })}`,
+      ),
+    /**
+     * *Restablecer la semana*: solo toca los días de hoy en adelante, y deja como están los
+     * ya entrenados que se quedarían sin día.
+     */
     restablecerRango: (desde: string, hasta: string) =>
       peticion<void>(`/plan/excepciones${consulta({ desde, hasta })}`, BORRAR),
     // --- Resumen ---

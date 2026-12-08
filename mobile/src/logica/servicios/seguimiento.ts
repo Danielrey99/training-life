@@ -8,7 +8,7 @@
  */
 import type { Contexto } from '../contexto'
 import { conflicto } from '../fallos'
-import { aOrdinal, desdeOrdinal, lunesDe, sumarDiasSinSalirse } from '../reglas/dias'
+import { aOrdinal, desdeOrdinal, lunesDe, mayor, sumarDiasSinSalirse } from '../reglas/dias'
 import { ordenarPorNombre } from '../reglas/orden'
 import type { Condicion } from './comun'
 import {
@@ -16,6 +16,7 @@ import {
   enTexto,
   ponerExcepcion,
   resolverDias,
+  validarRango,
   validarRangoDelPlan,
   type DiaPlan,
 } from './plan'
@@ -495,6 +496,30 @@ export function coberturasEnJuego(ctx: Contexto): number[] {
 }
 
 /**
+ * A cada sesión que se ha quedado sin su día, por orden, el primer día de `dias` (ordenados
+ * por fecha) que toque su rutina y que no esté en `ocupados` (que va creciendo con cada
+ * una). Devuelve los destinos y la primera sesión que no tiene ninguno. Es la regla de
+ * `reubicarCoberturas`, y `alRestablecer` la repite sin escribir: si cambia aquí, cambia en
+ * los dos. (`_destinos` en el backend.)
+ */
+function destinosDe(
+  perdidas: readonly FilaEntrenamiento[],
+  dias: readonly DiaPlan[],
+  ocupados: Set<string>,
+): [Map<number, string>, FilaEntrenamiento | null] {
+  const destinos = new Map<number, string>()
+  for (const sesion of perdidas) {
+    const destino = dias.find(
+      (d) => !ocupados.has(d.fecha) && !d.descanso && d.rutina!.id === sesion.rutina_id,
+    )
+    if (destino === undefined) return [destinos, sesion]
+    destinos.set(sesion.id, destino.fecha)
+    ocupados.add(destino.fecha)
+  }
+  return [destinos, null]
+}
+
+/**
  * Tras cambiar el plan, lleva lo hecho por adelantado a donde haya ido su día: cada sesión
  * que contaba un día y ha dejado de contarlo va al primer día de hoy al domingo que toque
  * su rutina y que nadie cuente. Si no queda ninguno, 409 y no se guarda nada.
@@ -511,29 +536,22 @@ export function reubicarCoberturas(ctx: Contexto, contaban: readonly number[]): 
   if (perdidas.length === 0) return
 
   const ocupados = new Set(dias.filter((d) => d.cubierto_por !== null).map((d) => d.fecha))
-  const destinos = new Map<number, string>()
-  for (const sesion of perdidas) {
-    const destino = dias.find(
-      (d) => !ocupados.has(d.fecha) && !d.descanso && d.rutina!.id === sesion.rutina_id,
-    )
-    if (destino === undefined) {
-      const rutina = ctx.bd.una<FilaRutina>('SELECT * FROM rutinas WHERE id = ?', sesion.rutina_id)!
-      const sinDia =
-        `La sesión del ${enTexto(ctx, sesion.fecha)} cuenta como lo del` +
-        ` ${enTexto(ctx, sesion.cubre_fecha!)}, y con este cambio ya no queda ningún` +
-        ` día de esta semana con «${rutina.nombre}» para ella`
-      throw conflicto({
-        mensaje:
-          rutina.oculto_desde !== null
-            ? `${sinDia}, porque «${rutina.nombre}» está oculta. Muestra «${rutina.nombre}» desde la` +
-              ' pestaña Programas o borra antes esa sesión.'
-            : `${sinDia}. Deja algún día con esa rutina o borra antes esa sesión.`,
-        entrenamiento_id: sesion.id,
-        fecha: sesion.fecha,
-      })
-    }
-    destinos.set(sesion.id, destino.fecha)
-    ocupados.add(destino.fecha)
+  const [destinos, sesion] = destinosDe(perdidas, dias, ocupados)
+  if (sesion !== null) {
+    const rutina = ctx.bd.una<FilaRutina>('SELECT * FROM rutinas WHERE id = ?', sesion.rutina_id)!
+    const sinDia =
+      `La sesión del ${enTexto(ctx, sesion.fecha)} cuenta como lo del` +
+      ` ${enTexto(ctx, sesion.cubre_fecha!)}, y con este cambio ya no queda ningún` +
+      ` día de esta semana con «${rutina.nombre}» para ella`
+    throw conflicto({
+      mensaje:
+        rutina.oculto_desde !== null
+          ? `${sinDia}, porque «${rutina.nombre}» está oculta. Muestra «${rutina.nombre}» desde la` +
+            ' pestaña Programas o borra antes esa sesión.'
+          : `${sinDia}. Deja algún día con esa rutina o borra antes esa sesión.`,
+      entrenamiento_id: sesion.id,
+      fecha: sesion.fecha,
+    })
   }
 
   // Un día de destino puede estar retenido por una sesión que no lo cuenta: se suelta como
@@ -565,6 +583,84 @@ export function reubicarCoberturas(ctx: Contexto, contaban: readonly number[]): 
       destinos.get(sesion.id)!,
       sesion.id,
     )
+  }
+}
+
+/** Un día cambiado que *Restablecer la semana* deja como está (ver `alRestablecer`). */
+export interface DiaQueSeQueda {
+  fecha: string
+  rutina: FilaRutina
+  cubierto_por: Cobertura
+}
+
+export interface AvisoDeRestablecer {
+  se_restablecen: string[]
+  se_quedan: DiaQueSeQueda[]
+}
+
+/**
+ * Qué días cambiados de `desde` a `hasta` puede devolver al programa *Restablecer la
+ * semana*, y cuáles se quedan como están. No escribe nada.
+ *
+ * Se queda un día que cuenta una sesión ya hecha (de ese día o adelantada) que, si el día
+ * volviera al programa, no tendría ningún otro día de esta semana con su rutina (como el
+ * 409 de `reubicarCoberturas`). Los demás vuelven: restablecer nunca se bloquea.
+ *
+ * Simula `reubicarCoberturas` con la misma regla (`cuenta` y `destinosDe`). Es iterativo:
+ * dejar un día con su rutina se lo quita a la del programa, y otra sesión puede quedarse
+ * sin sitio por eso; en cada vuelta se deja el día de la primera que no cabe, hasta que
+ * caben todas. Lo adelantado solo cuenta días de hoy al domingo: los cambios de semanas
+ * siguientes vuelven siempre, y los anteriores a hoy no se tocan.
+ */
+export function alRestablecer(ctx: Contexto, desde: string, hasta: string): AvisoDeRestablecer {
+  validarRango(ctx, desde, hasta)
+  const [hoy, domingo] = hoyAlDomingo(ctx)
+  const fechas = ctx.bd
+    .todas<{ fecha: string }>(
+      'SELECT fecha FROM excepciones_del_plan WHERE fecha >= ? AND fecha <= ? ORDER BY fecha',
+      mayor(desde, hoy),
+      hasta,
+    )
+    .map((f) => f.fecha)
+  const quitar = new Set(fechas.filter((fecha) => fecha <= domingo))
+  if (quitar.size === 0) return { se_restablecen: fechas, se_quedan: [] }
+
+  const con = resolverDias(ctx, hoy, domingo)
+  const sin = new Map(resolverDias(ctx, hoy, domingo, false).map((d) => [d.fecha, d]))
+  const conPorFecha = new Map(con.map((d) => [d.fecha, d]))
+  // Las canceladas, fuera ya en la consulta: así `cuenta` no tiene que mirar sus series.
+  const cancelada = canceladaSql(ctx)
+  const sesiones = ctx.bd.todas<FilaEntrenamiento>(
+    'SELECT * FROM entrenamientos WHERE cubre_fecha >= ? AND cubre_fecha <= ?' +
+      ` AND NOT (${cancelada.sql}) ORDER BY fecha, id`,
+    hoy,
+    domingo,
+    ...cancelada.params,
+  )
+  const contaban = sesiones.filter((s) => cuenta(ctx, s, conPorFecha.get(s.cubre_fecha!)!, false))
+
+  const quedan: DiaQueSeQueda[] = []
+  for (;;) {
+    const plan = con.map((d) => (quitar.has(d.fecha) ? sin.get(d.fecha)! : d))
+    const porFecha = new Map(plan.map((d) => [d.fecha, d]))
+    const siguen = sesiones.filter((s) => cuenta(ctx, s, porFecha.get(s.cubre_fecha!)!, false))
+    const perdidas = contaban.filter((s) => !siguen.includes(s))
+    const [, sinDestino] = destinosDe(perdidas, plan, new Set(siguen.map((s) => s.cubre_fecha!)))
+    if (sinDestino === null) break
+    // Contaba su día y ha dejado de contarlo: ese día es de los que se quitaban.
+    const fecha = sinDestino.cubre_fecha!
+    quitar.delete(fecha)
+    quedan.push({
+      fecha,
+      rutina: conPorFecha.get(fecha)!.rutina!,
+      cubierto_por: { entrenamiento_id: sinDestino.id, fecha: sinDestino.fecha },
+    })
+  }
+
+  const seQuedan = new Set(quedan.map((d) => d.fecha))
+  return {
+    se_restablecen: fechas.filter((fecha) => !seQuedan.has(fecha)),
+    se_quedan: quedan.sort((a, b) => (a.fecha < b.fecha ? -1 : 1)),
   }
 }
 

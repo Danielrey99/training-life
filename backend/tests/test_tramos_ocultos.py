@@ -495,12 +495,13 @@ def restablecer_la_semana(cliente):
     )
 
 
-def test_restablecer_la_semana_con_la_rutina_oculta_da_409_de_oculta_y_no_cambia_nada(
+def test_restablecer_la_semana_con_la_rutina_oculta_deja_el_dia_hecho_como_esta(
     cliente, sesion_bd, ppl, grupo_muscular_id
 ):
-    """El jueves se cambió a Leg y se adelantó el martes; Leg se oculta. Restablecer
-    la semana deja el jueves sin Leg, y el viernes, su día del programa, es descanso
-    mientras esté oculta: 409 con el texto de oculta, y ni la sesión ni el plan cambian.
+    """El jueves se cambió a Leg y se adelantó el martes; Leg se oculta. Si el jueves
+    volviera al programa, el viernes, el día de Leg, es descanso mientras esté oculta:
+    la sesión se quedaría sin día. Restablecer la semana no se bloquea (antes daba un
+    409 y no restablecía nada): deja el jueves como está y la sesión sigue contándolo.
     """
     assert planificar(cliente, JUEVES_17, ppl["Leg"]).status_code == 200
     adelantada = hecha(cliente, grupo_muscular_id, MARTES_15, ppl["Leg"], cubre_fecha=JUEVES_17)
@@ -508,22 +509,28 @@ def test_restablecer_la_semana_con_la_rutina_oculta_da_409_de_oculta_y_no_cambia
 
     respuesta = restablecer_la_semana(cliente)
 
-    assert respuesta.status_code == 409, respuesta.text
-    assert respuesta.json()["detail"] == sin_dia_para_ella(
-        MARTES_15, JUEVES_17, "Leg", adelantada, oculta=True
-    )
+    assert respuesta.status_code == 204, respuesta.text
     assert cubre(cliente, adelantada) == JUEVES_17.isoformat()
     sesion_bd.expire_all()
     assert [e.fecha for e in sesion_bd.scalars(select(ExcepcionDelPlan))] == [JUEVES_17]
+    jueves = seguimiento(cliente, JUEVES_17)[JUEVES_17]
+    assert jueves["estado"] == "movido"
+    assert jueves["cubierto_por"]["entrenamiento_id"] == adelantada
 
 
 def test_tras_mostrar_la_rutina_restablecer_la_semana_lleva_lo_adelantado_a_su_dia(
     cliente, sesion_bd, ppl, grupo_muscular_id
 ):
+    """Con Leg oculta, restablecer deja el jueves (no hay otro día de Leg); tras
+    mostrarla, el viernes vuelve a ser Leg y restablecer ya lo devuelve al programa.
+    """
     assert planificar(cliente, JUEVES_17, ppl["Leg"]).status_code == 200
     adelantada = hecha(cliente, grupo_muscular_id, MARTES_15, ppl["Leg"], cubre_fecha=JUEVES_17)
     ocultar(cliente, ppl["Leg"])
-    assert restablecer_la_semana(cliente).status_code == 409
+    assert restablecer_la_semana(cliente).status_code == 204
+    assert cubre(cliente, adelantada) == JUEVES_17.isoformat()
+    sesion_bd.expire_all()
+    assert [e.fecha for e in sesion_bd.scalars(select(ExcepcionDelPlan))] == [JUEVES_17]
 
     mostrar(cliente, ppl["Leg"])
     respuesta = restablecer_la_semana(cliente)

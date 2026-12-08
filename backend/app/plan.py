@@ -88,9 +88,14 @@ def dias_del_plan(db: Session, desde: date, hasta: date) -> list[DiaPlan]:
     return resolver_dias(db, desde, hasta)
 
 
-def resolver_dias(db: Session, desde: date, hasta: date) -> list[DiaPlan]:
+def resolver_dias(
+    db: Session, desde: date, hasta: date, con_excepciones: bool = True
+) -> list[DiaPlan]:
     """Como `dias_del_plan`, pero sin validar el rango: para quien necesita unos
     días de margen alrededor del que le han pedido (el seguimiento).
+
+    Con `con_excepciones=False`, lo que diría el programa sin los días cambiados a
+    mano: lo que quedaría al restablecerlos (ver `al_restablecer`).
     """
     # Los periodos que tocan el rango, con su programa y los días de este ya
     # cargados, las excepciones del rango y los tramos en que alguna rutina estuvo
@@ -107,17 +112,21 @@ def resolver_dias(db: Session, desde: date, hasta: date) -> list[DiaPlan]:
             .selectinload(ProgramaDia.rutina)
         )
     ).all()
-    excepciones = {
-        excepcion.fecha: excepcion
-        for excepcion in db.scalars(
-            select(ExcepcionDelPlan)
-            .where(
-                ExcepcionDelPlan.fecha >= desde,
-                ExcepcionDelPlan.fecha <= hasta,
+    excepciones = (
+        {}
+        if not con_excepciones
+        else {
+            excepcion.fecha: excepcion
+            for excepcion in db.scalars(
+                select(ExcepcionDelPlan)
+                .where(
+                    ExcepcionDelPlan.fecha >= desde,
+                    ExcepcionDelPlan.fecha <= hasta,
+                )
+                .options(selectinload(ExcepcionDelPlan.rutina))
             )
-            .options(selectinload(ExcepcionDelPlan.rutina))
-        )
-    }
+        }
+    )
 
     tramos: dict[int, list[tuple[date, date]]] = {}
     for tramo in db.scalars(

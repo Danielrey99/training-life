@@ -47,6 +47,9 @@ export const noAplica: Record<string, string> = {
   // test_programas.py
   listar_programas_hace_las_mismas_consultas_con_uno_que_con_cinco:
     'Cuenta las consultas SQL (consultas_de) para cazar el N+1 de SQLAlchemy. En el móvil no hay ORM que cargue relaciones a escondidas y SQLite corre en el mismo proceso.',
+  // test_replanificar.py
+  el_aviso_hace_siempre_las_mismas_consultas:
+    'Cuenta las consultas SQL (consultas_de) para cazar el N+1 de SQLAlchemy. En el móvil no hay ORM que cargue relaciones a escondidas y SQLite corre en el mismo proceso.',
   // test_resumen.py
   'resumen:siempre_hace_las_mismas_consultas':
     'Cuenta las consultas SQL (consultas_de) para cazar el N+1 de SQLAlchemy. En el móvil no hay ORM que cargue relaciones a escondidas y SQLite corre en el mismo proceso.',

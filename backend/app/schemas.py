@@ -833,6 +833,28 @@ class ExcepcionOut(BaseModel):
     rutina: RutinaMinima | None
 
 
+class DiaQueSeQuedaOut(BaseModel):
+    """Un día cambiado que *Restablecer la semana* deja como está: lo cuenta una
+    sesión ya hecha que, si volviera al programa, no tendría otro día con su rutina.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    fecha: date
+    # La rutina con la que se queda (la del cambio).
+    rutina: RutinaMinima
+    cubierto_por: CoberturaOut
+
+
+class AvisoDeRestablecerOut(BaseModel):
+    """Lo que haría *Restablecer la semana* con un rango, para contarlo antes."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    se_restablecen: list[date]
+    se_quedan: list[DiaQueSeQuedaOut]
+
+
 class ActivarPrograma(BaseModel):
     # Al cambiar de programa, lo que se planificó a mano para los próximos días
     # se hizo pensando en el anterior; la pantalla ofrece quitarlo.

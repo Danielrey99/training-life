@@ -611,6 +611,13 @@ ruta('GET', '/plan/excepciones', (ctx, e) =>
     (desde) => planificar.listarExcepciones(ctx, desde),
   ),
 )
+ruta('GET', '/plan/excepciones/aviso-de-restablecer', (ctx, e) =>
+  con(
+    e,
+    () => [e.fechaObligatoria('desde'), e.fechaObligatoria('hasta')] as const,
+    ([desde, hasta]) => planificar.avisoDeRestablecer(ctx, desde, hasta),
+  ),
+)
 ruta('PUT', '/plan/excepciones/{fecha}', (ctx, e) =>
   con(
     e,
