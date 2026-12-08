@@ -8,6 +8,7 @@
  */
 
 import type {
+  AvisoDeRestablecer,
   AvisoDeBorrarEjercicio,
   AvisoDeBorrarHueco,
   AvisoDeBorrarRutina,
@@ -95,19 +96,13 @@ const FALLO_DEL_SERVIDOR = 'Algo ha fallado en el servidor. Inténtalo de nuevo.
 const DATO_NO_VALIDO = 'Algún dato no es válido. Revísalo e inténtalo de nuevo.'
 
 /**
- * Un fallo que la propia pantalla explica con sus palabras (por qué no se puede
- * restablecer una semana, por ejemplo): `textoDelFallo` lo enseña tal cual.
- */
-export class AvisoDeLaWeb extends Error {}
-
-/**
- * Lo que se enseña de un fallo cualquiera. Los de la API y los avisos de la web ya traen
- * una frase para quien usa la app; los demás son fallos de la propia web, en inglés y
+ * Lo que se enseña de un fallo cualquiera. Los de la API ya traen una frase para quien
+ * usa la app; los demás son fallos de la propia web, en inglés y
  * técnicos («Cannot read properties of undefined»), y no le dicen nada: van a la consola
  * del navegador, para que quede rastro de qué pasó.
  */
 export function textoDelFallo(fallo: unknown): string {
-  if (fallo instanceof ErrorDeApi || fallo instanceof AvisoDeLaWeb) return fallo.message
+  if (fallo instanceof ErrorDeApi) return fallo.message
   // Una vez por error: una pantalla pide el texto en cada pintado.
   if (fallo !== ultimoEnConsola) {
     ultimoEnConsola = fallo
@@ -341,7 +336,15 @@ export const api = {
     peticion<Excepcion>(`/plan/excepciones/${fecha}`, conCuerpo('PUT', { rutina_id: rutinaId })),
   /** *Restablecer este día*: vuelve a lo que diga el programa. */
   restablecerDia: (fecha: string) => peticion<void>(`/plan/excepciones/${fecha}`, BORRAR),
-  /** *Restablecer la semana*: solo toca los días de hoy en adelante. */
+  /** Qué haría *Restablecer la semana* con estos días, sin hacerlo. */
+  avisoDeRestablecer: (desde: string, hasta: string) =>
+    peticion<AvisoDeRestablecer>(
+      `/plan/excepciones/aviso-de-restablecer${consulta({ desde, hasta })}`,
+    ),
+  /**
+   * *Restablecer la semana*: solo toca los días de hoy en adelante, y deja como están los
+   * ya entrenados que se quedarían sin día.
+   */
   restablecerRango: (desde: string, hasta: string) =>
     peticion<void>(`/plan/excepciones${consulta({ desde, hasta })}`, BORRAR),
   // --- Resumen ---

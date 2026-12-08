@@ -281,6 +281,20 @@ export type DiaSeguimiento = DiaPlan & {
   sesion: SesionDelDia | null
 }
 
+/** Un día cambiado que *Restablecer la semana* deja como está: ya se entrenó y no tendría otro. */
+export type DiaQueSeQueda = {
+  fecha: string
+  // La rutina con la que se queda.
+  rutina: RutinaMinima
+  cubierto_por: { entrenamiento_id: number; fecha: string }
+}
+
+/** Lo que haría *Restablecer la semana*: los días que vuelven al programa y los que se quedan. */
+export type AvisoDeRestablecer = {
+  se_restablecen: string[]
+  se_quedan: DiaQueSeQueda[]
+}
+
 export type SituacionDeHoy =
   'en_curso' | 'hecho' | 'primera_vez' | 'sin_programa' | 'movido' | 'descanso' | 'entrenamiento'
 
