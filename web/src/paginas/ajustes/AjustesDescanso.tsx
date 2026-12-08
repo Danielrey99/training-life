@@ -6,8 +6,9 @@ import { type Ajustes, cambiarAjustes } from '../../utiles/ajustes'
 import { duracionDelDescansoValida } from '../../utiles/descanso'
 import { pararDescanso } from '../../utiles/temporizador'
 
+// Lo del navegador también apagado: así se sabe antes de encenderlo (decisión del autor).
 const AYUDA =
-  'Al guardar una serie de la sesión de hoy, cuenta el descanso hasta la siguiente y te avisa cuando acaba.'
+  'Cada vez que guardas una serie de la sesión de hoy, empieza tu tiempo de descanso y te avisa cuando se acaba. En el navegador solo avisa con esta página abierta.'
 
 /** Cambia uno de los ajustes del descanso y guarda. */
 function cambiar(ajustes: Ajustes, cambios: Partial<Ajustes['descanso']>) {
@@ -34,7 +35,7 @@ function Duracion({ ajustes }: { ajustes: Ajustes }) {
         paso={ajustes.pasoTiempo}
       />
       {!vale && <p className="fallo">Pon un descanso de 15 segundos a 30 minutos.</p>}
-      <p>Durante la sesión también la puedes cambiar tocando el tiempo que cuenta.</p>
+      <p>Durante la sesión también la puedes cambiar.</p>
     </div>
   )
 }
@@ -53,7 +54,7 @@ export function AjustesDescanso({ ajustes }: { ajustes: Ajustes }) {
       <h2 className="rotulo">Descanso entre series</h2>
       <Interruptor
         titulo="Temporizador de descanso"
-        ayuda={activo ? `${AYUDA} En el navegador solo avisa con esta página abierta.` : AYUDA}
+        ayuda={AYUDA}
         encendido={activo}
         alCambiar={() => {
           // Al apagarlo, el descanso que estuviera contando se quita.

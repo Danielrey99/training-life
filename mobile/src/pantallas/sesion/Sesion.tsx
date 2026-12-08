@@ -224,7 +224,10 @@ export function Sesion() {
 
   // La barra del descanso, solo en la sesión de hoy y si el descanso es de ella. Con el
   // temporizador apagado no sale nada (decisión del autor).
-  const conBarra = conTemporizador && activa.en_curso && enMarcha?.sesionId === activa.id
+  // `en_curso` se leyó al abrir la pantalla: si sigue abierta pasada la medianoche, la sesión
+  // ya no es la de hoy aunque lo diga.
+  const deHoy = activa.en_curso && activa.fecha === hoy()
+  const conBarra = conTemporizador && deHoy && enMarcha?.sesionId === activa.id
 
   /** Quita el descanso si es de esta sesión: al terminarla, cancelarla o borrarla. */
   function pararElDescanso() {
@@ -238,7 +241,7 @@ export function Sesion() {
       : await api.crearSerie(activa.id, cuerpo)
     // Una serie nueva de la sesión de hoy empieza el descanso hasta la siguiente; corregir
     // una ya guardada no.
-    if (!serieId && activa.en_curso && ajustes().descanso.activo) arrancarDescanso(activa.id)
+    if (!serieId && deHoy && ajustes().descanso.activo) arrancarDescanso(activa.id)
     // Sobre el estado más reciente y no sobre `activa`: quien llama viene de un await.
     setSesion(
       (previa) =>

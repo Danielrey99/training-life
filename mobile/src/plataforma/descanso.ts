@@ -72,8 +72,10 @@ export async function pedirPermisoDeAvisos(): Promise<boolean> {
   return (await Notifications.requestPermissionsAsync()).granted
 }
 
-// El aviso que hay programado ahora, para no volver a programar el mismo cada vez.
-let programado: string | null = null
+// El aviso que hay programado ahora, para no volver a programar el mismo cada vez. Empieza sin
+// saberse (`undefined`): la primera vez siempre cancela y quita lo que dejara la app antes de
+// cerrarse, también un aviso ya mostrado de un descanso que acabó con la app cerrada.
+let programado: string | null | undefined = undefined
 
 /**
  * Deja programado el aviso que toca (o ninguno). Se puede llamar todas las veces que haga
@@ -85,8 +87,9 @@ export async function sincronizarAviso(aviso: AvisoDelDescanso | null, canal: st
   programado = clave
   try {
     await Notifications.cancelScheduledNotificationAsync(ID)
-    // Uno que ya salió y sigue en la barra de avisos tampoco vale: el descanso es otro.
-    await Notifications.dismissNotificationAsync(ID)
+    // Uno que ya salió y sigue en la barra de avisos tampoco vale: el descanso es otro. Si no
+    // se puede quitar, el nuevo se programa igual.
+    await quitarAvisoMostrado()
     if (!aviso || aviso.cuando <= Date.now()) return
     await Notifications.scheduleNotificationAsync({
       identifier: ID,
@@ -99,7 +102,8 @@ export async function sincronizarAviso(aviso: AvisoDelDescanso | null, canal: st
     })
   } catch {
     // Sin permiso o con Android en contra, el temporizador sigue en la app; solo falta el aviso.
-    programado = null
+    // Sin saberse qué quedó programado: la próxima vez se vuelve a intentar todo.
+    programado = undefined
   }
 }
 

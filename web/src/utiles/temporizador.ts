@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 
 import { ajustes } from './ajustes'
-import { type Descanso, empezar } from './descanso'
+import { type Descanso, duracionDelDescansoValida, empezar } from './descanso'
 
 /**
  * El descanso en curso, guardado en el navegador aparte de los ajustes: así sigue al recargar
@@ -20,7 +20,12 @@ function leer(): Descanso | null {
     const numero = (valor: unknown) => typeof valor === 'number' && Number.isFinite(valor)
     // En marcha o hecho lleva su hora de fin; en pausa, lo que quedaba.
     const cuenta = fin === null ? numero(restanteEnPausa) : numero(fin)
-    return numero(sesionId) && numero(duracion) && cuenta ? leido : null
+    if (!numero(sesionId) || !numero(duracion) || !cuenta) return null
+    // Una duración elegida que no vale se olvida: se usará la del descanso.
+    if (leido.elegida !== undefined && !duracionDelDescansoValida(leido.elegida ?? null)) {
+      return { ...leido, elegida: undefined }
+    }
+    return leido
   } catch {
     return null
   }

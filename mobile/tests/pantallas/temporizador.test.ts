@@ -6,29 +6,15 @@
  * Cada test carga el módulo de nuevo (`cargar`), como al abrir la app: lee en la primera
  * llamada y se queda con lo leído.
  */
-import type { Descanso } from '../../src/reglasDePantalla/descanso'
+import { type Descanso, duracionElegida, reiniciar } from '../../src/reglasDePantalla/descanso'
 import type * as ModuloDelTemporizador from '../../src/utiles/temporizador'
+import { almacen } from '../apoyo/almacen'
 
 jest.mock('react-native', () => jest.requireActual('../apoyo/reactNative').falso)
 
 const CLAVE = 'training-life.descanso'
 const CLAVE_DE_AJUSTES = 'training-life.ajustes'
 const AHORA = 1_700_000_000_000
-
-/** Un `localStorage` en memoria, con lo guardado a la vista. */
-function almacen(inicial: Record<string, string> = {}) {
-  const guardado = new Map(Object.entries(inicial))
-  return {
-    guardado,
-    getItem: (clave: string) => guardado.get(clave) ?? null,
-    setItem: (clave: string, valor: string) => {
-      guardado.set(clave, valor)
-    },
-    removeItem: (clave: string) => {
-      guardado.delete(clave)
-    },
-  }
-}
 
 /** El módulo recién cargado sobre ese `localStorage`, con sus ajustes también recién leídos. */
 function cargar(storage: unknown): typeof ModuloDelTemporizador {
@@ -67,6 +53,7 @@ test('arrancar_guarda_un_descanso_con_la_duracion_de_ajustes_y_se_relee_al_volve
   const esperado: Descanso = {
     sesionId: 5,
     duracion: 90,
+    elegida: 90,
     fin: AHORA + 90_000,
     restanteEnPausa: null,
     avisado: false,
@@ -78,6 +65,19 @@ test('arrancar_guarda_un_descanso_con_la_duracion_de_ajustes_y_se_relee_al_volve
 test('un_descanso_en_pausa_guardado_se_relee', () => {
   const pausado = { sesionId: 4, duracion: 120, fin: null, restanteEnPausa: 30_000, avisado: false }
   expect(cargar(almacen({ [CLAVE]: JSON.stringify(pausado) })).descanso()).toEqual(pausado)
+})
+
+test('un_descanso_guardado_sin_elegida_de_la_version_anterior_se_sigue_leyendo', () => {
+  // Hasta el 8-12-2026 el descanso no llevaba `elegida`: el que estuviera en curso al
+  // actualizar la app tiene que seguir, y Reiniciar y la hoja usan su duración.
+  const viejo = { sesionId: 4, duracion: 195, fin: AHORA + 60_000, restanteEnPausa: null }
+  const leido = cargar(
+    almacen({ [CLAVE]: JSON.stringify({ ...viejo, avisado: false }) }),
+  ).descanso()
+
+  expect(leido).toEqual({ ...viejo, avisado: false })
+  expect(duracionElegida(leido!)).toBe(195)
+  expect(reiniciar(leido!, AHORA).duracion).toBe(195)
 })
 
 test('sin_ajustes_guardados_arranca_con_la_duracion_por_defecto', () => {
@@ -152,7 +152,7 @@ test('arrancar_sustituye_al_que_estaba_en_pausa', () => {
 
   modulo.arrancarDescanso(5)
 
-  const esperado = { sesionId: 5, duracion: 180, fin: AHORA + 180_000 }
+  const esperado = { sesionId: 5, duracion: 180, elegida: 180, fin: AHORA + 180_000 }
   expect(modulo.descanso()).toEqual({ ...esperado, restanteEnPausa: null, avisado: false })
   expect(guardadoEn(storage)).toEqual(modulo.descanso())
 })

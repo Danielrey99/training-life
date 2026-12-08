@@ -26,16 +26,23 @@ export function VigilanteDeDescanso() {
   useEffect(() => {
     if (!ajustesDelDescanso.activo || !enCurso || enCurso.fin === null || enCurso.avisado) return
 
+    let espera: ReturnType<typeof setTimeout> | undefined
+
     function comprobar() {
       const d = descanso()
-      if (!d || d.fin === null || d.avisado || Date.now() < d.fin) return
+      if (!d || d.fin === null || d.avisado) return
+      if (Date.now() < d.fin) {
+        // Aún no (o se atrasó la hora del ordenador): se vuelve a esperar, un poco después de
+        // la hora, porque un reloj que salta antes de tiempo no volvería a mirar.
+        clearTimeout(espera)
+        espera = setTimeout(comprobar, d.fin - Date.now() + 50)
+        return
+      }
       if (hayQueAvisar(d, Date.now())) avisarFinDelDescanso(ajustesDelDescanso)
       cambiarDescanso(marcarAvisado)
     }
 
     comprobar()
-    // Un poco después de la hora: un reloj que salta antes de tiempo no volvería a mirar.
-    const espera = setTimeout(comprobar, Math.max(0, enCurso.fin - Date.now()) + 50)
     document.addEventListener('visibilitychange', comprobar)
     return () => {
       clearTimeout(espera)

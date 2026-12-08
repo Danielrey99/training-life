@@ -4,7 +4,7 @@
  * permiso de Android. Apagado (lo de por defecto), solo el interruptor: el temporizador no
  * aparece en ningún otro sitio (decisión del autor).
  */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Linking, StyleSheet, Text } from 'react-native'
 
 import { CampoDeDuracion } from '../../componentes/CampoDeDuracion'
@@ -18,7 +18,7 @@ import { pararDescanso } from '../../utiles/temporizador'
 import { Apartado, Parrafo, Tarjeta } from './Preferencias'
 
 const AYUDA =
-  'Al guardar una serie de la sesión de hoy, cuenta el descanso hasta la siguiente y te avisa cuando acaba.'
+  'Cada vez que guardas una serie de la sesión de hoy, empieza tu tiempo de descanso y te avisa cuando se acaba.'
 
 /** Cambia uno de los ajustes del descanso y guarda (sobre los de ahora: puede venir de un await). */
 function cambiar(cambios: Partial<Ajustes['descanso']>) {
@@ -45,7 +45,7 @@ function Duracion({ ajustes }: { ajustes: Ajustes }) {
           Pon un descanso de 15 segundos a 30 minutos.
         </Text>
       )}
-      <Parrafo>Durante la sesión también la puedes cambiar tocando el tiempo que cuenta.</Parrafo>
+      <Parrafo>Durante la sesión también la puedes cambiar.</Parrafo>
     </Tarjeta>
   )
 }
@@ -55,14 +55,35 @@ export function AjustesDescanso({ ajustes }: { ajustes: Ajustes }) {
   // Qué se estaba encendiendo cuando Android negó el permiso: todo el temporizador o solo el aviso.
   const [sinPermiso, setSinPermiso] = useState<'temporizador' | 'aviso' | null>(null)
 
+  // Mientras Android pregunta por el permiso: un segundo toque no vuelve a preguntar.
+  const pidiendo = useRef(false)
+
+  /** Pide el permiso de los avisos; si Android falla al preguntar, cuenta como negado. */
+  async function permiso(): Promise<boolean | null> {
+    if (pidiendo.current) return null
+    pidiendo.current = true
+    try {
+      return await pedirPermisoDeAvisos()
+    } catch {
+      return false
+    } finally {
+      pidiendo.current = false
+    }
+  }
+
   async function encender() {
     // Sin el aviso no hace falta el permiso.
-    if (!aviso || (await pedirPermisoDeAvisos())) cambiar({ activo: true })
+    if (!aviso) return cambiar({ activo: true })
+    const dado = await permiso()
+    if (dado === null) return
+    if (dado) cambiar({ activo: true })
     else setSinPermiso('temporizador')
   }
 
   async function encenderAviso() {
-    if (await pedirPermisoDeAvisos()) cambiar({ aviso: true })
+    const dado = await permiso()
+    if (dado === null) return
+    if (dado) cambiar({ aviso: true })
     else setSinPermiso('aviso')
   }
 
@@ -112,7 +133,15 @@ export function AjustesDescanso({ ajustes }: { ajustes: Ajustes }) {
         // pantalla apagada (decisión del autor).
         <Dialogo
           titulo="¿Usar el temporizador sin aviso?"
-          cuerpo="Android no deja a Training Life mandarte avisos. El temporizador funcionará, pero si apagas la pantalla o sales de la app no te avisará cuando acabe el descanso."
+          cuerpo={
+            'Android no deja a Training Life mandarte avisos. El temporizador funcionará, pero si ' +
+            'apagas la pantalla o sales de la app no te avisará cuando acabe el descanso. Si ' +
+            'prefieres permitirlos en los ajustes del teléfono, después vuelve aquí y enciende ' +
+            'otra vez ' +
+            (sinPermiso === 'temporizador'
+              ? 'el temporizador.'
+              : 'el aviso con la pantalla apagada.')
+          }
           confirmar="Usar sin aviso"
           alConfirmar={async () => {
             cambiar(

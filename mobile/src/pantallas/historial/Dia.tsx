@@ -27,6 +27,7 @@ import { fechaCompleta, fechaEnFrase, fechaLarga, hoy, sumarDias } from '../../u
 import { kilos, kilosCorporales, serieLarga } from '../../utiles/medidas'
 import { conMiles, enUnidad, unidad } from '../../utiles/numeros'
 import { seriesObjetivoDe } from '../../utiles/textos'
+import { descanso, pararDescanso } from '../../utiles/temporizador'
 import type { DatosDeSerie } from '../sesion/FormularioDeSerie'
 import { BloqueDelDia, type Abierta, type Bloque } from './BloqueDelDia'
 import { HojaDeFecha } from './HojaDeFecha'
@@ -397,6 +398,8 @@ export function Dia() {
 
   async function borrarYSalir() {
     await api.borrarEntrenamiento(dia.id)
+    // Si era la sesión de hoy con un descanso en marcha, ya no tiene sesión.
+    if (descanso()?.sesionId === dia.id) pararDescanso()
     // Al mes de ese día, como la web: volver atrás podría llevar a la progresión o a otro mes.
     router.dismissTo({ pathname: '/historial', params: { mes: dia.fecha.slice(0, 7) } })
   }

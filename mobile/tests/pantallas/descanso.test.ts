@@ -15,6 +15,7 @@ import {
   cambiarDuracion,
   type Descanso,
   duracionDelDescansoValida,
+  duracionElegida,
   empezar,
   enReloj,
   fase,
@@ -156,11 +157,12 @@ describe('reiniciar', () => {
     ['marcha', () => deTresMinutos(), 60],
     ['pausa', () => pausadoA(60), 100],
     ['hecho', () => marcarAvisado(deTresMinutos()), 400],
-  ])('desde_%s_vuelve_a_la_duracion_de_este_descanso_en_marcha', (_, crear, segundos) => {
+  ])('desde_%s_vuelve_a_la_duracion_elegida_en_marcha', (_, crear, segundos) => {
     const d = reiniciar(crear(), s(segundos))
     expect(d).toEqual({
       sesionId: 7,
       duracion: 180,
+      elegida: 180,
       fin: s(segundos + 180),
       restanteEnPausa: null,
       avisado: false,
@@ -168,10 +170,86 @@ describe('reiniciar', () => {
     expect(fase(d, s(segundos))).toBe('marcha')
   })
 
-  test('reinicia_con_la_duracion_cambiada_de_este_descanso', () => {
-    const d = reiniciar(sumar(deTresMinutos(), 15, s(10)), s(50))
-    expect(d.duracion).toBe(195)
-    expect(textoDelTiempo(d, s(50))).toBe('3:15')
+  test.each([
+    ['+15 en marcha', () => sumar(deTresMinutos(), 15, s(10))],
+    ['−15 en marcha', () => sumar(deTresMinutos(), -15, s(10))],
+    ['+15 y +15 en pausa', () => sumar(sumar(pausadoA(60), 15, s(70)), 15, s(80))],
+    // +15 en hecho a medio segundo: la duración queda con sus milisegundos (215,5 s).
+    ['+15 en hecho', () => sumar(marcarAvisado(deTresMinutos()), 15, s(200) + 500)],
+  ])('tras_%s_vuelve_a_la_duracion_elegida_y_no_a_la_cambiada', (_, crear) => {
+    // Antes (hasta el 8-12-2026) heredaba los ±15: tras un +15, Reiniciar daba 3:15.
+    const d = reiniciar(crear(), s(3000))
+
+    expect(d.duracion).toBe(180)
+    expect(d.elegida).toBe(180)
+    expect(textoDelTiempo(d, s(3000))).toBe('3:00')
+  })
+
+  test('tras_mas_15_en_hecho_a_los_30_minutos_vuelve_a_los_30_minutos', () => {
+    const d = reiniciar(sumar(marcarAvisado(empezar(7, 1800, T0)), 15, s(1850)), s(3000))
+    expect(d.duracion).toBe(1800)
+    expect(restante(d, s(3000))).toBe(1_800_000)
+  })
+
+  test('tras_aplicar_vuelve_a_la_duracion_aplicada_sin_los_15_de_despues', () => {
+    const aplicado = cambiarDuracion(deTresMinutos(), 120, s(30))
+    const d = reiniciar(sumar(aplicado, 15, s(40)), s(50))
+
+    expect(d.duracion).toBe(120)
+    expect(d.elegida).toBe(120)
+    expect(restante(d, s(50))).toBe(120_000)
+  })
+
+  test.each([
+    ['más de 30 minutos', 1865, 1800],
+    ['con decimales', 215.5, 216],
+    ['menos de 15 segundos', 5, 15],
+    ['normal', 195, 195],
+  ])(
+    'un_descanso_guardado_sin_elegida_de_%s_vuelve_a_la_suya_dentro_de_lo_que_vale',
+    (_, duracion, esperada) => {
+      // Los guardados antes de que existiera `elegida` no la llevan.
+      const viejo: Descanso = {
+        sesionId: 7,
+        duracion,
+        fin: s(100),
+        restanteEnPausa: null,
+        avisado: false,
+      }
+
+      expect(duracionElegida(viejo)).toBe(esperada)
+      const d = reiniciar(viejo, s(3000))
+      expect(d.duracion).toBe(esperada)
+      expect(d.elegida).toBe(esperada)
+      expect(duracionDelDescansoValida(d.duracion)).toBe(true)
+      expect(restante(d, s(3000))).toBe(esperada * 1000)
+    },
+  )
+})
+
+describe('la duración elegida (la que propone la hoja)', () => {
+  test('al_empezar_es_la_de_ajustes', () => {
+    expect(deTresMinutos().elegida).toBe(180)
+    expect(duracionElegida(deTresMinutos())).toBe(180)
+  })
+
+  test.each([
+    ['+15', () => sumar(deTresMinutos(), 15, s(10))],
+    ['−15', () => sumar(deTresMinutos(), -15, s(10))],
+    ['pausar', () => pausadoA(60)],
+    ['pausar y reanudar', () => reanudar(pausadoA(60), s(100))],
+    ['+15 en hecho', () => sumar(marcarAvisado(deTresMinutos()), 15, s(200) + 500)],
+    ['−15 hasta acabar', () => sumar(deTresMinutos(), -15, s(170))],
+  ])('no_cambia_con_%s', (_, crear) => {
+    expect(duracionElegida(crear())).toBe(180)
+  })
+
+  test.each([
+    ['en marcha', () => deTresMinutos(), 30],
+    ['en pausa', () => pausadoA(60), 100],
+    ['hecho', () => marcarAvisado(deTresMinutos()), 400],
+  ])('aplicar_%s_la_cambia_por_la_aplicada', (_, crear, segundos) => {
+    expect(duracionElegida(cambiarDuracion(crear(), 240, s(segundos)))).toBe(240)
   })
 })
 
@@ -336,6 +414,19 @@ describe('textos de la barra y de la hoja', () => {
   })
 })
 
+test('al_acabar_la_hoja_dice_el_mismo_tiempo_que_el_numero_grande', () => {
+  // Bug real: +15 en hecho deja la duración con milisegundos de más (215,5 s) y la hoja la
+  // redondeaba mientras el tiempo grande la trunca: al acabar se veía «3:35» encima de
+  // «Descanso de 3:36 hecho».
+  const d = sumar(marcarAvisado(deTresMinutos()), 15, s(200) + 500)
+  const alAcabar = d.fin!
+
+  const grande = textoDelTiempo(d, alAcabar)
+
+  expect(grande).toBe('3:35')
+  expect(textoDeLaHoja(d, alAcabar)).toBe(`Descanso de ${grande} hecho`)
+})
+
 test.each([
   [null, false],
   [14, false],
@@ -356,7 +447,20 @@ describe('el aviso con la pantalla apagada', () => {
   test('en_marcha_se_programa_para_el_fin', () => {
     expect(avisoAProgramar(deTresMinutos(), activo, s(30))).toEqual({
       cuando: s(180),
-      cuerpo: 'Han pasado 3:00 desde tu última serie.',
+      cuerpo: 'El descanso ha terminado.',
+    })
+  })
+
+  test.each([
+    ['tras +15', () => sumar(deTresMinutos(), 15, s(10)), s(195)],
+    ['tras pausar y reanudar', () => reanudar(pausadoA(60), s(100)), s(220)],
+    ['tras reiniciar', () => reiniciar(deTresMinutos(), s(60)), s(240)],
+  ])('%s_no_dice_ningun_tiempo', (_, crear, cuando) => {
+    // Tras pausar o reiniciar, «Han pasado 3:00» ya no sería cierto (decisión del autor,
+    // 8-12-2026).
+    expect(avisoAProgramar(crear(), activo, s(100))).toEqual({
+      cuando,
+      cuerpo: 'El descanso ha terminado.',
     })
   })
 

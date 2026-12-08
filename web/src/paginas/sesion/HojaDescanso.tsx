@@ -8,6 +8,7 @@ import {
   cambiarDuracion,
   type Descanso,
   duracionDelDescansoValida,
+  duracionElegida,
   fase,
   PASO,
   pausar,
@@ -31,7 +32,7 @@ type Props = {
  */
 export function HojaDescanso({ descanso, alCerrar }: Props) {
   const ahora = useAhora(descanso.fin !== null)
-  const [segundos, setSegundos] = useState(Math.round(descanso.duracion))
+  const [segundos, setSegundos] = useState(duracionElegida(descanso))
   const [siempre, setSiempre] = useState(false)
   const estado = fase(descanso, ahora)
   const vale = duracionDelDescansoValida(segundos)

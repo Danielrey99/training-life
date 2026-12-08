@@ -29,6 +29,7 @@ import {
 } from '../../utiles/numeros'
 import { seriesObjetivoDe } from '../programas/textos'
 import { useVolver } from '../../utiles/volver'
+import { descanso, pararDescanso } from '../../utiles/temporizador'
 import { type DatosDeSerie } from '../sesion/FormularioDeSerie'
 import { BloqueDelDia, type Bloque, type Insignia, type Mejora } from './BloqueDelDia'
 import { HojaDeFecha } from './HojaDeFecha'
@@ -814,6 +815,8 @@ export function Dia() {
           peligro
           alConfirmar={async () => {
             await api.borrarEntrenamiento(dia.id)
+            // Si era la sesión de hoy con un descanso en marcha, ya no tiene sesión.
+            if (descanso()?.sesionId === dia.id) pararDescanso()
             // En lugar del día borrado, para que volver no lleve a él.
             navegar(volver, { replace: true })
           }}
@@ -829,6 +832,8 @@ export function Dia() {
           peligro
           alConfirmar={async () => {
             await api.borrarEntrenamiento(dia.id)
+            // Si era la sesión de hoy con un descanso en marcha, ya no tiene sesión.
+            if (descanso()?.sesionId === dia.id) pararDescanso()
             navegar(volver, { replace: true })
           }}
           alCancelar={() => setGuardandoVacio(false)}

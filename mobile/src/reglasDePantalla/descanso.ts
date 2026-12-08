@@ -14,6 +14,10 @@ export type Descanso = {
   sesionId: number
   // Lo que dura este descanso, en segundos (cambia con −15, +15 y Aplicar).
   duracion: number
+  // La duración que se eligió (la de Ajustes al empezar, o la del último Aplicar): la usan
+  // Reiniciar y la hoja, que no deben heredar los ±15 de este descanso. Falta en los
+  // guardados antes de que existiera (ver `duracionElegida`).
+  elegida?: number
   // Cuándo acaba, en milisegundos desde 1970; `null` en pausa.
   fin: number | null
   // En pausa, los milisegundos que quedaban al pausar.
@@ -47,7 +51,24 @@ export function duracionDelDescansoValida(segundos: number | null): segundos is 
 
 /** Un descanso nuevo, en marcha desde `ahora`. */
 export function empezar(sesionId: number, duracion: number, ahora: number): Descanso {
-  return { sesionId, duracion, fin: ahora + duracion * 1000, restanteEnPausa: null, avisado: false }
+  return {
+    sesionId,
+    duracion,
+    elegida: duracion,
+    fin: ahora + duracion * 1000,
+    restanteEnPausa: null,
+    avisado: false,
+  }
+}
+
+/**
+ * La duración que se eligió para este descanso, sin los ±15: con la que vuelve a empezar
+ * Reiniciar y la que propone la hoja. Un descanso guardado antes de que se apuntara usa la
+ * suya, dentro del margen.
+ */
+export function duracionElegida(d: Descanso): number {
+  if (d.elegida !== undefined) return d.elegida
+  return Math.min(DURACION_MAXIMA, Math.max(DURACION_MINIMA, Math.round(d.duracion)))
 }
 
 /** Los milisegundos que quedan; negativo cuando ya acabó (lo que se lleva de más). */
@@ -95,7 +116,9 @@ export function rotuloDeLaBarra(d: Descanso, ahora: number): string {
 
 /** La frase debajo del tiempo, en la hoja. */
 export function textoDeLaHoja(d: Descanso, ahora: number): string {
-  const total = enReloj(d.duracion)
+  // Hacia abajo, como el tiempo grande al acabar: tras un +15 la duración puede llevar medio
+  // segundo, y redondeando saldría «3:36 hecho» con «3:35» encima.
+  const total = enReloj(Math.floor(d.duracion))
   const textos = {
     marcha: `Quedan de ${total}`,
     pausa: `En pausa, quedan de ${total}`,
@@ -143,10 +166,9 @@ export function reanudar(d: Descanso, ahora: number): Descanso {
   return { ...d, fin: ahora + (d.restanteEnPausa ?? 0), restanteEnPausa: null }
 }
 
-/** Vuelve a empezar desde el principio, con lo que dura este descanso. */
+/** Vuelve a empezar desde el principio, con la duración elegida (sin los ±15). */
 export function reiniciar(d: Descanso, ahora: number): Descanso {
-  const duracion = Math.min(DURACION_MAXIMA, Math.max(DURACION_MINIMA, Math.round(d.duracion)))
-  return empezar(d.sesionId, duracion, ahora)
+  return empezar(d.sesionId, duracionElegida(d), ahora)
 }
 
 /**
@@ -156,7 +178,11 @@ export function reiniciar(d: Descanso, ahora: number): Descanso {
  */
 export function cambiarDuracion(d: Descanso, segundos: number, ahora: number): Descanso {
   const llevado = d.duracion * 1000 - restante(d, ahora)
-  return { ...conRestante(d, segundos * 1000 - llevado, ahora), duracion: segundos }
+  return {
+    ...conRestante(d, segundos * 1000 - llevado, ahora),
+    duracion: segundos,
+    elegida: segundos,
+  }
 }
 
 /**
