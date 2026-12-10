@@ -11,6 +11,8 @@ base lo rechaza.
 El resto del CRUD de huecos está en test_crud.py.
 """
 
+from datetime import timedelta
+
 import pytest
 from sqlalchemy import select
 
@@ -26,6 +28,7 @@ from tests.ayudas import (
     entrenar,
     ids_de_alternativas,
     objetivo,
+    objetivo_de,
     ocultar_ejercicio,
     poner_orden,
 )
@@ -529,3 +532,163 @@ def test_un_comodin_que_no_vale_en_la_lista_no_cambia_nada_del_hueco(
     assert respuesta.json()["detail"] == ELEGIDO_YA_NO_EXISTE
     assert filas_de_comodines(sesion_bd, slot) == filas
     assert cliente.get(f"/rutinas/{rutina}").json()["slots"][0]["series_objetivo"] == 4
+
+
+# --- Intercambiar el principal con una alternativa ---------------------------
+
+
+def hueco_de(cliente, rutina_id, slot_id) -> dict:
+    return next(
+        h for h in cliente.get(f"/rutinas/{rutina_id}").json()["slots"] if h["id"] == slot_id
+    )
+
+
+@pytest.mark.parametrize(
+    "ocultos",
+    [("principal",), ("alternativa",), ("principal", "alternativa")],
+    ids=["principal_oculto", "alternativa_oculta", "los_dos_ocultos"],
+)
+def test_principal_y_alternativa_se_intercambian_aunque_esten_ocultos(
+    cliente, sesion_bd, ejercicios, ocultos
+):
+    """Lo que ya está en el hueco puede cambiar de papel aunque se haya ocultado
+    después: es corregir, no elegir. Antes daba 404 («está oculto, así que no se
+    puede elegir») por validar como nuevo al que subía o al que bajaba.
+    """
+    rutina = crear_rutina(cliente)
+    press, fondos = ejercicios["Press"], ejercicios["Fondos"]
+    slot = hueco_creado(
+        cliente, rutina, press, series=4, alternativas=[alternativa(fondos, 2, (10, 12))]
+    )["id"]
+    if "principal" in ocultos:
+        ocultar_ejercicio(cliente, press)
+    if "alternativa" in ocultos:
+        ocultar_ejercicio(cliente, fondos)
+
+    respuesta = editar_hueco(
+        cliente,
+        rutina,
+        slot,
+        fondos,
+        series=2,
+        reps=(10, 12),
+        alternativas=[alternativa(press, 4, (6, 10))],
+    )
+
+    assert respuesta.status_code == 200, respuesta.text
+    hueco = respuesta.json()
+    assert hueco["ejercicio_principal"]["id"] == fondos
+    assert objetivo_de(hueco) == objetivo(2, (10, 12))
+    assert ids_de_alternativas(hueco) == [press]
+    assert objetivo_de(hueco["alternativas"][0]) == objetivo(4, (6, 10))
+    assert hueco_de(cliente, rutina, slot) == hueco
+    assert set(filas_de_comodines(sesion_bd, slot)) == {press}
+
+
+@pytest.mark.parametrize("como", ["alternativa_nueva", "principal_nuevo"])
+def test_un_oculto_que_no_estaba_en_el_hueco_da_404_aunque_se_intercambie_a_la_vez(
+    cliente, sesion_bd, ejercicios, como
+):
+    """Que el principal y la alternativa se intercambien (y estén ocultos) no
+    abre la mano con un tercer ejercicio oculto que no estaba en el hueco.
+    """
+    rutina = crear_rutina(cliente)
+    press, fondos, cruces = ejercicios["Press"], ejercicios["Fondos"], ejercicios["Cruces"]
+    slot = hueco_creado(cliente, rutina, press, series=4, alternativas=[fondos])["id"]
+    ocultar_ejercicio(cliente, press)
+    ocultar_ejercicio(cliente, fondos)
+    ocultar_ejercicio(cliente, cruces)
+    filas = filas_de_comodines(sesion_bd, slot)
+
+    if como == "alternativa_nueva":
+        respuesta = editar_hueco(
+            cliente, rutina, slot, fondos, series=2, alternativas=[press, cruces]
+        )
+    else:
+        respuesta = editar_hueco(cliente, rutina, slot, cruces, series=2, alternativas=[press])
+
+    assert respuesta.status_code == 404
+    assert respuesta.json()["detail"] == ejercicio_oculto("Cruces")
+    hueco = hueco_de(cliente, rutina, slot)
+    assert hueco["ejercicio_principal"]["id"] == press
+    assert hueco["series_objetivo"] == 4
+    assert ids_de_alternativas(hueco) == [fondos]
+    assert filas_de_comodines(sesion_bd, slot) == filas
+
+
+def test_sin_lista_una_alternativa_oculta_como_principal_da_409(cliente, sesion_bd, ejercicios):
+    """Sin `alternativas` no hay intercambio: la alternativa seguiría ahí y sería las
+    dos cosas. Aunque esté oculta, es el 409 de siempre y no un 404 de «oculto».
+    """
+    rutina = crear_rutina(cliente)
+    press, fondos = ejercicios["Press"], ejercicios["Fondos"]
+    slot = hueco_creado(cliente, rutina, press, alternativas=[fondos])["id"]
+    ocultar_ejercicio(cliente, fondos)
+    filas = filas_de_comodines(sesion_bd, slot)
+
+    respuesta = editar_hueco(cliente, rutina, slot, fondos, alternativas=None)
+
+    assert respuesta.status_code == 409
+    assert respuesta.json()["detail"] == (
+        "Ese ejercicio ya es una alternativa de este. Quítalo de las alternativas antes"
+        " de hacerlo el principal."
+    )
+    assert hueco_de(cliente, rutina, slot)["ejercicio_principal"]["id"] == press
+    assert filas_de_comodines(sesion_bd, slot) == filas
+
+
+def test_intercambiar_no_toca_las_series(cliente, sesion_bd, ejercicios):
+    """Las series apuntan al ejercicio y al hueco, no al papel que tenga: tras
+    intercambiar siguen siendo las mismas, con el mismo ejercicio y hueco. (Una sesión
+    por ejercicio: en cada hueco y sesión solo se hace uno.)
+    """
+    rutina = crear_rutina(cliente)
+    press, fondos = ejercicios["Press"], ejercicios["Fondos"]
+    slot = hueco_creado(cliente, rutina, press, alternativas=[fondos])["id"]
+    series = []
+    sesiones = []
+    for dias, ejercicio in enumerate((press, fondos)):
+        sesion = entrenar(cliente, hoy() - timedelta(days=dias), rutina).json()["id"]
+        cuerpo = {
+            "ejercicio_id": ejercicio,
+            "slot_id": slot,
+            "numero_serie": 1,
+            "peso": 40,
+            "repeticiones": 10,
+        }
+        respuesta = cliente.post(f"/entrenamientos/{sesion}/series", json=cuerpo)
+        assert respuesta.status_code == 201, respuesta.text
+        sesiones.append(sesion)
+        series.append(respuesta.json()["id"])
+    antes = [cliente.get(f"/entrenamientos/{s}").json()["series"] for s in sesiones]
+
+    respuesta = editar_hueco(cliente, rutina, slot, fondos, alternativas=[press])
+
+    assert respuesta.status_code == 200, respuesta.text
+    assert [cliente.get(f"/entrenamientos/{s}").json()["series"] for s in sesiones] == antes
+    sesion_bd.expire_all()
+    guardadas = [sesion_bd.get(Serie, i) for i in series]
+    assert [(s.slot_id, s.ejercicio_id) for s in guardadas] == [(slot, press), (slot, fondos)]
+
+
+def test_al_intercambiar_el_principal_viejo_ocupa_el_sitio_de_la_alternativa_que_sube(
+    cliente, sesion_bd, ejercicios
+):
+    """Las alternativas salen por el orden de su fila: si el principal viejo entrara
+    con una fila nueva, [A, B, C] con B subiendo acabaría en [A, C, P] en vez de
+    [A, P, C]. Reutiliza la fila de B (mismo id), con el UNIQUE(hueco, ejercicio)
+    sin chocar.
+    """
+    rutina = crear_rutina(cliente)
+    p, a, b, c = (ejercicios[n] for n in ("Press", "Aperturas", "Fondos", "Cruces"))
+    slot = hueco_creado(cliente, rutina, p, alternativas=[a, b, c])["id"]
+    filas = filas_de_comodines(sesion_bd, slot)
+
+    respuesta = editar_hueco(cliente, rutina, slot, b, alternativas=[a, p, c])
+
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.json()["ejercicio_principal"]["id"] == b
+    assert ids_de_alternativas(respuesta.json()) == [a, p, c]
+    assert comodines(cliente, rutina, slot) == [a, p, c]
+    despues = filas_de_comodines(sesion_bd, slot)
+    assert despues == {a: filas[a], p: filas[b], c: filas[c]}

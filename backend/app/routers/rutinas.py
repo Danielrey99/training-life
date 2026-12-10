@@ -647,19 +647,22 @@ def actualizar_slot(
     """Cambia un hueco. Con `alternativas`, la lista sustituye a las actuales (vacía,
     las quita todas) y cada una lleva su objetivo; sin ella, las alternativas y sus
     objetivos no se tocan. El orden no se cambia aquí: va con `slot_ids` en el
-    `PUT /rutinas/{id}`.
+    `PUT /rutinas/{id}`. Lo que ya estaba en el hueco puede pasar de principal a
+    alternativa o al revés aunque esté oculto, y al intercambiarlos el principal viejo
+    ocupa el sitio de la alternativa que sube.
     """
     slot = _obtener_slot_modificable(db, rutina_id, slot_id)
+    principal_viejo = slot.ejercicio_principal_id
     actuales = {fila.ejercicio_id: fila for fila in slot.slot_alternativas}
-    # El principal solo se valida si cambia: si se ocultó después, el hueco lo
-    # sigue enseñando, y corregir sus series o reps no es elegirlo de nuevo.
-    if datos.ejercicio_principal_id != slot.ejercicio_principal_id:
+    # Solo se valida lo que no estaba en el hueco: si algo se ocultó después, el hueco
+    # lo sigue enseñando, y corregir su objetivo o cambiarlo de papel no es elegirlo
+    # de nuevo ("corregir sí, elegir algo oculto no").
+    en_el_hueco = {principal_viejo, *actuales}
+    if datos.ejercicio_principal_id not in en_el_hueco:
         obtener_ejercicio_visible(db, datos.ejercicio_principal_id)
-    # Solo se validan las alternativas que se añaden: una ya oculta que se conserva no
-    # se está eligiendo de nuevo ("corregir sí, elegir algo oculto no").
     if datos.alternativas is not None:
         _validar_ejercicios_elegidos(
-            db, [a.ejercicio_id for a in datos.alternativas if a.ejercicio_id not in actuales]
+            db, [a.ejercicio_id for a in datos.alternativas if a.ejercicio_id not in en_el_hueco]
         )
     _validar_objetivos(db, [datos])
     # Con la lista nueva, el validador ya garantiza que el principal no está en ella:
@@ -683,6 +686,16 @@ def actualizar_slot(
         # borraría y volvería a insertar el mismo par (hueco, ejercicio), y SQLAlchemy
         # emite los INSERT antes que los DELETE: UNIQUE(slot_id, ejercicio_id) daría 500.
         nuevos = {a.ejercicio_id for a in datos.alternativas}
+        # Al intercambiar, el principal viejo se queda con la fila de la alternativa que
+        # sube: las alternativas salen por el orden de su id, y con una fila nueva
+        # acabaría la última en vez de en el sitio de la otra.
+        sube = actuales.pop(datos.ejercicio_principal_id, None)
+        if sube is not None and principal_viejo in nuevos and principal_viejo not in actuales:
+            # Los dos: la relación sola no cambia `ejercicio_id` hasta el flush, y el
+            # bucle de abajo lo mira.
+            sube.ejercicio_id = principal_viejo
+            sube.ejercicio = db.get(Ejercicio, principal_viejo)
+            actuales[principal_viejo] = sube
         for fila in list(slot.slot_alternativas):
             if fila.ejercicio_id not in nuevos:
                 slot.slot_alternativas.remove(fila)

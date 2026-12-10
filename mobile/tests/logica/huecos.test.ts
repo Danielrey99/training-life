@@ -23,6 +23,7 @@ import {
   esperar_estado,
   ids_de_alternativas,
   objetivo,
+  objetivo_de,
   ocultar_ejercicio,
   poner_orden,
 } from '../apoyo/ayudas'
@@ -517,4 +518,162 @@ test('un_comodin_que_no_vale_en_la_lista_no_cambia_nada_del_hueco', () => {
   expect(respuesta.json().detail).toBe(ELEGIDO_YA_NO_EXISTE)
   expect(filas_de_comodines(slot)).toEqual(filas)
   expect(cliente.get(`/rutinas/${rutina}`).json().slots[0].series_objetivo).toBe(4)
+})
+
+// --- Intercambiar el principal con una alternativa ---------------------------
+
+function hueco_de(rutina_id: number, slot_id: number): any {
+  return cliente
+    .get(`/rutinas/${rutina_id}`)
+    .json()
+    .slots.find((h: any) => h.id === slot_id)
+}
+
+test.each([
+  ['principal_oculto', ['principal']],
+  ['alternativa_oculta', ['alternativa']],
+  ['los_dos_ocultos', ['principal', 'alternativa']],
+])('principal_y_alternativa_se_intercambian_aunque_esten_ocultos[%s]', (_nombre, ocultos) => {
+  // Lo que ya está en el hueco puede cambiar de papel aunque se haya ocultado después: es
+  // corregir, no elegir. Antes daba 404 («está oculto, así que no se puede elegir») por validar
+  // como nuevo al que subía o al que bajaba.
+  const rutina = crear_rutina(cliente)
+  const [press, fondos] = [ejercicios.Press, ejercicios.Fondos]
+  const slot = hueco_creado(rutina, press, {
+    series: 4,
+    alternativas: [alternativa(fondos, 2, [10, 12])],
+  }).id
+  if (ocultos.includes('principal')) ocultar_ejercicio(cliente, press)
+  if (ocultos.includes('alternativa')) ocultar_ejercicio(cliente, fondos)
+
+  const respuesta = editar_hueco(rutina, slot, fondos, {
+    series: 2,
+    reps: [10, 12],
+    alternativas: [alternativa(press, 4, [6, 10])],
+  })
+
+  esperar_estado(respuesta, 200)
+  const hueco = respuesta.json()
+  expect(hueco.ejercicio_principal.id).toBe(fondos)
+  expect(objetivo_de(hueco)).toEqual(objetivo(2, [10, 12]))
+  expect(ids_de_alternativas(hueco)).toEqual([press])
+  expect(objetivo_de(hueco.alternativas[0])).toEqual(objetivo(4, [6, 10]))
+  expect(hueco_de(rutina, slot)).toEqual(hueco)
+  expect(Object.keys(filas_de_comodines(slot)).map(Number)).toEqual([press])
+})
+
+test.each([['alternativa_nueva'], ['principal_nuevo']])(
+  'un_oculto_que_no_estaba_en_el_hueco_da_404_aunque_se_intercambie_a_la_vez[%s]',
+  (como) => {
+    // Que el principal y la alternativa se intercambien (y estén ocultos) no abre la mano con
+    // un tercer ejercicio oculto que no estaba en el hueco.
+    const rutina = crear_rutina(cliente)
+    const [press, fondos, cruces] = [ejercicios.Press, ejercicios.Fondos, ejercicios.Cruces]
+    const slot = hueco_creado(rutina, press, { series: 4, alternativas: [fondos] }).id
+    ocultar_ejercicio(cliente, press)
+    ocultar_ejercicio(cliente, fondos)
+    ocultar_ejercicio(cliente, cruces)
+    const filas = filas_de_comodines(slot)
+
+    const respuesta =
+      como === 'alternativa_nueva'
+        ? editar_hueco(rutina, slot, fondos, { series: 2, alternativas: [press, cruces] })
+        : editar_hueco(rutina, slot, cruces, { series: 2, alternativas: [press] })
+
+    expect(respuesta.status_code).toBe(404)
+    expect(respuesta.json().detail).toBe(ejercicio_oculto('Cruces'))
+    const hueco = hueco_de(rutina, slot)
+    expect(hueco.ejercicio_principal.id).toBe(press)
+    expect(hueco.series_objetivo).toBe(4)
+    expect(ids_de_alternativas(hueco)).toEqual([fondos])
+    expect(filas_de_comodines(slot)).toEqual(filas)
+  },
+)
+
+test('sin_lista_una_alternativa_oculta_como_principal_da_409', () => {
+  // Sin `alternativas` no hay intercambio: la alternativa seguiría ahí y sería las dos cosas.
+  // Aunque esté oculta, es el 409 de siempre y no un 404 de «oculto».
+  const rutina = crear_rutina(cliente)
+  const [press, fondos] = [ejercicios.Press, ejercicios.Fondos]
+  const slot = hueco_creado(rutina, press, { alternativas: [fondos] }).id
+  ocultar_ejercicio(cliente, fondos)
+  const filas = filas_de_comodines(slot)
+
+  const respuesta = editar_hueco(rutina, slot, fondos, { alternativas: null })
+
+  expect(respuesta.status_code).toBe(409)
+  expect(respuesta.json().detail).toBe(
+    'Ese ejercicio ya es una alternativa de este. Quítalo de las alternativas antes' +
+      ' de hacerlo el principal.',
+  )
+  expect(hueco_de(rutina, slot).ejercicio_principal.id).toBe(press)
+  expect(filas_de_comodines(slot)).toEqual(filas)
+})
+
+test('intercambiar_no_toca_las_series', () => {
+  // Las series apuntan al ejercicio y al hueco, no al papel que tenga: tras intercambiar siguen
+  // siendo las mismas, con el mismo ejercicio y hueco. (Una sesión por ejercicio: en cada hueco
+  // y sesión solo se hace uno.)
+  const rutina = crear_rutina(cliente)
+  const [press, fondos] = [ejercicios.Press, ejercicios.Fondos]
+  const slot = hueco_creado(rutina, press, { alternativas: [fondos] }).id
+  const series: number[] = []
+  const sesiones: number[] = []
+  ;[press, fondos].forEach((ejercicio, dias) => {
+    const [anio, mes, dia] = hoy().split('-').map(Number)
+    const fecha = new Date(Date.UTC(anio, mes - 1, dia - dias)).toISOString().slice(0, 10)
+    const sesion = entrenar(cliente, fecha, rutina).json().id
+    const respuesta = cliente.post(`/entrenamientos/${sesion}/series`, {
+      json: {
+        ejercicio_id: ejercicio,
+        slot_id: slot,
+        numero_serie: 1,
+        peso: 40,
+        repeticiones: 10,
+      },
+    })
+    esperar_estado(respuesta, 201)
+    sesiones.push(sesion)
+    series.push(respuesta.json().id)
+  })
+  const leer = () => sesiones.map((s) => cliente.get(`/entrenamientos/${s}`).json().series)
+  const antes = leer()
+
+  const respuesta = editar_hueco(rutina, slot, fondos, { alternativas: [alternativa(press)] })
+
+  esperar_estado(respuesta, 200)
+  expect(leer()).toEqual(antes)
+  const guardadas = series.map((id) =>
+    bd.una<{ slot_id: number; ejercicio_id: number }>(
+      'SELECT slot_id, ejercicio_id FROM series WHERE id = ?',
+      id,
+    )!,
+  )
+  expect(guardadas.map((s) => [s.slot_id, s.ejercicio_id])).toEqual([
+    [slot, press],
+    [slot, fondos],
+  ])
+})
+
+test('al_intercambiar_el_principal_viejo_ocupa_el_sitio_de_la_alternativa_que_sube', () => {
+  // Las alternativas salen por el orden de su fila: si el principal viejo entrara con una fila
+  // nueva, [A, B, C] con B subiendo acabaría en [A, C, P] en vez de [A, P, C]. Reutiliza la
+  // fila de B (mismo id), con el UNIQUE(hueco, ejercicio) sin chocar.
+  const rutina = crear_rutina(cliente)
+  const [p, a, b, c] = [
+    ejercicios.Press,
+    ejercicios.Aperturas,
+    ejercicios.Fondos,
+    ejercicios.Cruces,
+  ]
+  const slot = hueco_creado(rutina, p, { alternativas: [a, b, c] }).id
+  const filas = filas_de_comodines(slot)
+
+  const respuesta = editar_hueco(rutina, slot, b, { alternativas: [a, p, c] })
+
+  esperar_estado(respuesta, 200)
+  expect(respuesta.json().ejercicio_principal.id).toBe(b)
+  expect(ids_de_alternativas(respuesta.json())).toEqual([a, p, c])
+  expect(comodines(rutina, slot)).toEqual([a, p, c])
+  expect(filas_de_comodines(slot)).toEqual({ [a]: filas[a], [p]: filas[b], [c]: filas[c] })
 })

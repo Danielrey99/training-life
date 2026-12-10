@@ -513,15 +513,17 @@ export function actualizarSlot(
       )
       .map((a) => [a.ejercicio_id, a] as [number, FilaAlternativa]),
   )
-  // El principal solo se valida si cambia: corregir sus series o reps no es elegirlo.
-  if (datos.ejercicio_principal_id !== slot.ejercicio_principal_id) {
+  const principalViejo = slot.ejercicio_principal_id
+  // Solo se valida lo que no estaba en el hueco: corregir su objetivo o cambiarlo de
+  // papel (de principal a alternativa o al revés) no es elegirlo de nuevo.
+  const enElHueco = new Set([principalViejo, ...actuales.keys()])
+  if (!enElHueco.has(datos.ejercicio_principal_id)) {
     obtenerEjercicioVisible(ctx, datos.ejercicio_principal_id)
   }
-  // Solo las alternativas que se añaden: una oculta que se conserva no se elige de nuevo.
   if (datos.alternativas !== null) {
     validarEjerciciosElegidos(
       ctx,
-      datos.alternativas.filter((a) => !actuales.has(a.ejercicio_id)).map((a) => a.ejercicio_id),
+      datos.alternativas.filter((a) => !enElHueco.has(a.ejercicio_id)).map((a) => a.ejercicio_id),
     )
   }
   validarObjetivos(ctx, [datos])
@@ -546,6 +548,18 @@ export function actualizarSlot(
   if (datos.alternativas !== null) {
     // Se conservan las filas de los que siguen (con su id, que da su orden).
     const nuevos = new Set(datos.alternativas.map((a) => a.ejercicio_id))
+    // Al intercambiar, el principal viejo se queda con la fila de la alternativa que
+    // sube: con una fila nueva acabaría la última en vez de en el sitio de la otra.
+    const sube = actuales.get(datos.ejercicio_principal_id)
+    if (sube !== undefined && nuevos.has(principalViejo) && !actuales.has(principalViejo)) {
+      ctx.bd.ejecutar(
+        'UPDATE slot_alternativas SET ejercicio_id = ? WHERE id = ?',
+        principalViejo,
+        sube.id,
+      )
+      actuales.delete(datos.ejercicio_principal_id)
+      actuales.set(principalViejo, { ...sube, ejercicio_id: principalViejo })
+    }
     for (const [ejercicioId, fila] of actuales) {
       if (!nuevos.has(ejercicioId)) {
         ctx.bd.ejecutar('DELETE FROM slot_alternativas WHERE id = ?', fila.id)
