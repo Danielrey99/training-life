@@ -38,6 +38,7 @@ const TRAZOS = {
     </>
   ),
   quitar: <path d="M6 6l12 12M18 6L6 18" />,
+  intercambiar: <path d="M8 4v15M4 8l4-4 4 4M16 20V5M12 16l4 4 4-4" />,
   mas: <path d="M12 5v14M5 12h14" />,
   menos: <path d="M5 12h14" />,
   // Los del temporizador de descanso.

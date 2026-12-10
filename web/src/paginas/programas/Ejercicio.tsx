@@ -31,6 +31,7 @@ import {
   deAjustes,
   enTexto,
   familiaDe,
+  intercambiarConElPrincipal,
   queFaltaDelObjetivo,
   resumenDelObjetivo,
   type ObjetivoEnTexto,
@@ -461,6 +462,20 @@ export function Ejercicio() {
                         {resumenDelObjetivo(ejercicio, alternativa.objetivo)}
                       </span>
                     </button>
+                    {!soloLectura && formulario.principal !== null && (
+                      <button
+                        type="button"
+                        className="ejercicio-chip-intercambiar"
+                        aria-label={`Hacer ${ejercicio.nombre} el ejercicio principal`}
+                        onClick={() => {
+                          cambiar(intercambiarConElPrincipal(formulario, posicion))
+                          setAbierta(null)
+                        }}
+                        disabled={guardando}
+                      >
+                        <Icono nombre="intercambiar" pequeno />
+                      </button>
+                    )}
                     {!soloLectura && (
                       <button
                         type="button"
