@@ -10,6 +10,7 @@ import {
   deAjustes,
   enTexto,
   familiaDe,
+  intercambiarConElPrincipal,
   queFaltaDelObjetivo,
   resumenDelObjetivo,
   type Familia,
@@ -205,5 +206,58 @@ describe('resumenDelObjetivo', () => {
     expect(resumenDelObjetivo(ejercicio('tiempo'), texto('1', '1200', '2000'))).toBe(
       '1 × 20 min-33 min 20 s',
     )
+  })
+})
+
+describe('intercambiarConElPrincipal', () => {
+  type Formulario = {
+    nombre: string
+    principal: string | null
+    objetivo: ObjetivoEnTexto
+    alternativas: { ejercicio: string; objetivo: ObjetivoEnTexto }[]
+  }
+  // Principal por repeticiones, una alternativa de tiempo (otra familia) y otra por reps.
+  const partida: Formulario = {
+    nombre: 'Push',
+    principal: 'Press',
+    objetivo: texto('4', '6', '10'),
+    alternativas: [
+      { ejercicio: 'Aperturas', objetivo: texto('3', '10', '12') },
+      { ejercicio: 'Plancha', objetivo: texto('2', '30', '60') },
+      { ejercicio: 'Cruces', objetivo: texto('3', '12', '15') },
+    ],
+  }
+
+  test('la_alternativa_sube_y_el_principal_baja_cada_uno_con_su_objetivo', () => {
+    const nuevo = intercambiarConElPrincipal(partida, 1)
+
+    expect(nuevo.principal).toBe('Plancha')
+    expect(nuevo.objetivo).toEqual(texto('2', '30', '60'))
+    expect(nuevo.alternativas[1]).toEqual({ ejercicio: 'Press', objetivo: texto('4', '6', '10') })
+  })
+
+  test('mantiene_la_posicion_y_las_demas_alternativas_y_campos', () => {
+    const nuevo = intercambiarConElPrincipal(partida, 1)
+
+    expect(nuevo.alternativas).toHaveLength(3)
+    expect(nuevo.alternativas[0]).toBe(partida.alternativas[0])
+    expect(nuevo.alternativas[2]).toBe(partida.alternativas[2])
+    expect(nuevo.nombre).toBe('Push')
+    // No toca el formulario de partida.
+    expect(partida.principal).toBe('Press')
+    expect(partida.alternativas[1].ejercicio).toBe('Plancha')
+  })
+
+  test('aplicarla_dos_veces_devuelve_el_formulario_de_partida', () => {
+    expect(intercambiarConElPrincipal(intercambiarConElPrincipal(partida, 2), 2)).toEqual(partida)
+  })
+
+  test('sin_principal_no_cambia_nada', () => {
+    const sin = { ...partida, principal: null }
+    expect(intercambiarConElPrincipal(sin, 0)).toEqual(sin)
+  })
+
+  test('una_posicion_sin_alternativa_no_cambia_nada', () => {
+    expect(intercambiarConElPrincipal(partida, 7)).toEqual(partida)
   })
 })

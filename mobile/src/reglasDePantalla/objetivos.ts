@@ -88,3 +88,29 @@ export function resumenDelObjetivo(ejercicio: Ejercicio, texto: ObjetivoEnTexto)
     ? objetivoEnTexto(aObjetivo(familia, texto))
     : '—'
 }
+
+/**
+ * Intercambia el principal con la alternativa de esa posición: la alternativa sube con su
+ * objetivo y el principal baja a su sitio con el suyo. Sin principal, no cambia nada.
+ */
+export function intercambiarConElPrincipal<
+  E,
+  F extends {
+    principal: E | null
+    objetivo: ObjetivoEnTexto
+    alternativas: { ejercicio: E; objetivo: ObjetivoEnTexto }[]
+  },
+>(formulario: F, posicion: number): F {
+  const sube = formulario.alternativas[posicion]
+  if (formulario.principal === null || sube === undefined) return formulario
+  return {
+    ...formulario,
+    principal: sube.ejercicio,
+    objetivo: sube.objetivo,
+    alternativas: formulario.alternativas.map((alternativa, i) =>
+      i === posicion
+        ? { ejercicio: formulario.principal as E, objetivo: formulario.objetivo }
+        : alternativa,
+    ),
+  }
+}

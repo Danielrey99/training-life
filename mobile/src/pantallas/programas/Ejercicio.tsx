@@ -33,6 +33,7 @@ import {
   deAjustes,
   enTexto,
   familiaDe,
+  intercambiarConElPrincipal,
   queFaltaDelObjetivo,
   resumenDelObjetivo,
   type ObjetivoEnTexto,
@@ -463,6 +464,20 @@ export function Ejercicio() {
                           {resumenDelObjetivo(ejercicio, alternativa.objetivo)}
                         </Text>
                       </Pressable>
+                      {!soloLectura && formulario.principal !== null && (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Hacer ${ejercicio.nombre} el ejercicio principal`}
+                          onPress={() => {
+                            cambiar(intercambiarConElPrincipal(formulario, posicion))
+                            setAbierta(null)
+                          }}
+                          disabled={guardando}
+                          style={e.quitar}
+                        >
+                          <Icono nombre="intercambiar" color={c.textoTenue} pequeno />
+                        </Pressable>
+                      )}
                       {!soloLectura && (
                         <Pressable
                           accessibilityRole="button"
@@ -741,7 +756,8 @@ function useEstilos(c: Colores) {
       paddingHorizontal: 10,
       fontVariant: ['tabular-nums'],
     },
-    quitar: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+    // La ✕ y el ⇅ de cada alternativa.
+    quitar: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
     alternativaCampos: {
       gap: 10,
       padding: 12,
