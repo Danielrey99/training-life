@@ -1,5 +1,5 @@
 /**
- * El apartado «Descanso entre series» de Ajustes. Puerto de
+ * Ajustes, «Descanso entre series». Puerto de
  * `web/src/paginas/ajustes/AjustesDescanso.tsx`, con el aviso con la pantalla apagada y el
  * permiso de Android. Apagado (lo de por defecto), solo el interruptor: el temporizador no
  * aparece en ningún otro sitio (decisión del autor).
@@ -13,9 +13,14 @@ import { Interruptor } from '../../componentes/Interruptor'
 import { pedirPermisoDeAvisos } from '../../plataforma/descanso'
 import { duracionDelDescansoValida } from '../../reglasDePantalla/descanso'
 import { useColores } from '../../tema'
-import { type Ajustes, ajustes as ajustesDeAhora, cambiarAjustes } from '../../utiles/ajustes'
+import {
+  type Ajustes,
+  ajustes as ajustesDeAhora,
+  cambiarAjustes,
+  useAjustes,
+} from '../../utiles/ajustes'
 import { pararDescanso } from '../../utiles/temporizador'
-import { Apartado, Parrafo, Tarjeta } from './Preferencias'
+import { PantallaDeAjustes, Parrafo, Tarjeta } from './piezas'
 
 const AYUDA =
   'Cada vez que guardas una serie de la sesión de hoy, empieza tu tiempo de descanso y te avisa cuando se acaba.'
@@ -50,7 +55,8 @@ function Duracion({ ajustes }: { ajustes: Ajustes }) {
   )
 }
 
-export function AjustesDescanso({ ajustes }: { ajustes: Ajustes }) {
+export function AjustesDescanso() {
+  const ajustes = useAjustes()
   const { activo, vibrar, sonar, aviso } = ajustes.descanso
   // Qué se estaba encendiendo cuando Android negó el permiso: todo el temporizador o solo el aviso.
   const [sinPermiso, setSinPermiso] = useState<'temporizador' | 'aviso' | null>(null)
@@ -88,8 +94,44 @@ export function AjustesDescanso({ ajustes }: { ajustes: Ajustes }) {
   }
 
   return (
-    <>
-      <Apartado>Descanso entre series</Apartado>
+    <PantallaDeAjustes
+      titulo="Descanso entre series"
+      encima={
+        <>
+          {sinPermiso && (
+            // Sin permiso, el temporizador puede funcionar igual, solo que sin el aviso con la
+            // pantalla apagada (decisión del autor).
+            <Dialogo
+              titulo="¿Usar el temporizador sin aviso?"
+              cuerpo={
+                'Android no deja a Training Life mandarte avisos. El temporizador funcionará, pero si ' +
+                'apagas la pantalla o sales de la app no te avisará cuando acabe el descanso. Si ' +
+                'prefieres permitirlos en los ajustes del teléfono, después vuelve aquí y enciende ' +
+                'otra vez ' +
+                (sinPermiso === 'temporizador'
+                  ? 'el temporizador.'
+                  : 'el aviso con la pantalla apagada.')
+              }
+              confirmar="Usar sin aviso"
+              alConfirmar={async () => {
+                cambiar(
+                  sinPermiso === 'temporizador' ? { activo: true, aviso: false } : { aviso: false },
+                )
+                setSinPermiso(null)
+              }}
+              otra={{
+                texto: 'Abrir los ajustes del teléfono',
+                alElegir: async () => {
+                  setSinPermiso(null)
+                  await Linking.openSettings()
+                },
+              }}
+              alCancelar={() => setSinPermiso(null)}
+            />
+          )}
+        </>
+      }
+    >
       <Interruptor
         titulo="Temporizador de descanso"
         ayuda={AYUDA}
@@ -127,39 +169,7 @@ export function AjustesDescanso({ ajustes }: { ajustes: Ajustes }) {
           />
         </>
       )}
-
-      {sinPermiso && (
-        // Sin permiso, el temporizador puede funcionar igual, solo que sin el aviso con la
-        // pantalla apagada (decisión del autor).
-        <Dialogo
-          titulo="¿Usar el temporizador sin aviso?"
-          cuerpo={
-            'Android no deja a Training Life mandarte avisos. El temporizador funcionará, pero si ' +
-            'apagas la pantalla o sales de la app no te avisará cuando acabe el descanso. Si ' +
-            'prefieres permitirlos en los ajustes del teléfono, después vuelve aquí y enciende ' +
-            'otra vez ' +
-            (sinPermiso === 'temporizador'
-              ? 'el temporizador.'
-              : 'el aviso con la pantalla apagada.')
-          }
-          confirmar="Usar sin aviso"
-          alConfirmar={async () => {
-            cambiar(
-              sinPermiso === 'temporizador' ? { activo: true, aviso: false } : { aviso: false },
-            )
-            setSinPermiso(null)
-          }}
-          otra={{
-            texto: 'Abrir los ajustes del teléfono',
-            alElegir: async () => {
-              setSinPermiso(null)
-              await Linking.openSettings()
-            },
-          }}
-          alCancelar={() => setSinPermiso(null)}
-        />
-      )}
-    </>
+    </PantallaDeAjustes>
   )
 }
 

@@ -1,9 +1,13 @@
 /**
- * Lo que vale en cada campo de Ajustes, sin React para poder probarlo. Copia de las
- * comprobaciones de `web/src/paginas/ajustes/Preferencias.tsx`, que allí van dentro de cada
- * campo. Si cambian allí, se cambian aquí.
+ * Lo que vale en cada campo de Ajustes y lo que resume su menú, sin React para poder
+ * probarlo. Copia de las comprobaciones de las pantallas de `web/src/paginas/ajustes`, que
+ * allí van dentro de cada campo, y de su `textos.ts`. Si cambian allí, se cambian aquí.
  */
-import { leerNumero } from '../utiles/numeros'
+import type { TipoRegistro } from '../logica/tipos'
+import type { Ajustes, ObjetivoNuevo } from '../utiles/ajustes'
+import { duracionLegible, leerNumero, pesoLegible } from '../utiles/numeros'
+import { objetivo } from '../utiles/textos'
+import { aObjetivo, familiaDe } from './objetivos'
 
 /** Lo que cabe en cada campo: los mismos límites que la API pone a un ejercicio de rutina. */
 export const MAXIMO_SERIES = 50
@@ -53,4 +57,27 @@ export function falloDelObjetivo(textos: TextosDelObjetivo, porDuracion: boolean
       : 'Las reps máximas no pueden ser menos que las mínimas.'
   }
   return null
+}
+
+const TEMAS = { oscuro: 'Tema oscuro', claro: 'Tema claro', sistema: 'Tema automático' }
+
+/** Lo que dice cada fila del menú de Ajustes debajo de su nombre: lo que está puesto. */
+export function resumenDeAjustes(ajustes: Ajustes) {
+  const peso = ajustes.unidad === 'kg' ? 'Kilos' : 'Libras'
+  const distancia = ajustes.distancia === 'km' ? 'kilómetros' : 'millas'
+  return {
+    unidades:
+      ajustes.pesoCorporal === null
+        ? `${peso} y ${distancia}`
+        : `${peso}, ${distancia} y ${pesoLegible(ajustes.pesoCorporal)} ${ajustes.unidad} de peso corporal`,
+    descanso: ajustes.descanso.activo ? duracionLegible(ajustes.descanso.duracion) : 'Apagado',
+    unoRM: ajustes.unoRM === 'media' ? 'Media de las series' : 'Mejor serie',
+    apariencia: `${TEMAS[ajustes.tema]} y colores de los días`,
+  }
+}
+
+/** «3 × 8-12»: con lo que empieza un ejercicio nuevo de ese tipo. */
+export function objetivoNuevoEnTexto(tipo: TipoRegistro, { series, min, max }: ObjetivoNuevo) {
+  const texto = { series: String(series), min: String(min), max: String(max) }
+  return objetivo(aObjetivo(familiaDe({ tipo_registro: tipo }), texto))
 }

@@ -1,7 +1,8 @@
 /**
  * Lo que vale en cada campo de Ajustes (`src/reglasDePantalla/ajustes.ts`, copia de las
- * comprobaciones de `web/src/paginas/ajustes/Preferencias.tsx`): el paso del peso, el paso del
- * tiempo y el objetivo con el que empieza un ejercicio nuevo.
+ * comprobaciones de las pantallas de `web/src/paginas/ajustes`, `Unidades.tsx` y
+ * `EjercicioNuevo.tsx`, y de su `textos.ts`): el paso del peso, el paso del tiempo, el objetivo
+ * con el que empieza un ejercicio nuevo y lo que resume cada fila del menú.
  */
 import {
   entero,
@@ -9,9 +10,12 @@ import {
   MAXIMO_REPS,
   MAXIMO_SEGUNDOS,
   MAXIMO_SERIES,
+  objetivoNuevoEnTexto,
   pasoDelPesoValido,
   pasoDelTiempoValido,
+  resumenDeAjustes,
 } from '../../src/reglasDePantalla/ajustes'
+import { ajustes, cambiarAjustes, POR_DEFECTO } from '../../src/utiles/ajustes'
 
 jest.mock('react-native', () => jest.requireActual('../apoyo/reactNative').falso)
 
@@ -133,5 +137,90 @@ describe('falloDelObjetivo', () => {
   test('minimo_igual_al_maximo_vale', () => {
     expect(falloDelObjetivo({ series: '3', min: '10', max: '10' }, false)).toBeNull()
     expect(falloDelObjetivo({ series: '3', min: '60', max: '60' }, true)).toBeNull()
+  })
+})
+
+describe('resumenDeAjustes', () => {
+  // `pesoLegible` lee la unidad de los ajustes guardados: se restauran tras cada test.
+  afterEach(() => cambiarAjustes(POR_DEFECTO))
+
+  test('por_defecto_resume_lo_que_viene_puesto', () => {
+    expect(resumenDeAjustes(POR_DEFECTO)).toEqual({
+      unidades: 'Kilos y kilómetros',
+      descanso: 'Apagado',
+      unoRM: 'Media de las series',
+      apariencia: 'Tema automático y colores de los días',
+    })
+  })
+
+  test('libras_y_millas', () => {
+    expect(resumenDeAjustes({ ...POR_DEFECTO, unidad: 'lb', distancia: 'mi' }).unidades).toBe(
+      'Libras y millas',
+    )
+  })
+
+  test('mezcla_de_unidades', () => {
+    expect(resumenDeAjustes({ ...POR_DEFECTO, unidad: 'lb' }).unidades).toBe('Libras y kilómetros')
+    expect(resumenDeAjustes({ ...POR_DEFECTO, distancia: 'mi' }).unidades).toBe('Kilos y millas')
+  })
+
+  test('con_peso_corporal_en_kilos', () => {
+    expect(resumenDeAjustes({ ...POR_DEFECTO, pesoCorporal: 75 }).unidades).toBe(
+      'Kilos, kilómetros y 75 kg de peso corporal',
+    )
+  })
+
+  test('con_peso_corporal_en_libras_se_convierte', () => {
+    cambiarAjustes({ unidad: 'lb' })
+    // 75 kg son 165,3 lb.
+    expect(resumenDeAjustes({ ...ajustes(), pesoCorporal: 75 }).unidades).toBe(
+      'Libras, kilómetros y 165,3 lb de peso corporal',
+    )
+  })
+
+  test.each([
+    [180, '3 min'],
+    [90, '1 min 30 s'],
+    [15, '15 s'],
+  ])('descanso_activo_de_%p_segundos_se_dice_%p', (duracion, esperado) => {
+    const descanso = { ...POR_DEFECTO.descanso, activo: true, duracion }
+    expect(resumenDeAjustes({ ...POR_DEFECTO, descanso }).descanso).toBe(esperado)
+  })
+
+  test('descanso_apagado_dice_apagado_aunque_tenga_duracion', () => {
+    const descanso = { ...POR_DEFECTO.descanso, activo: false, duracion: 90 }
+    expect(resumenDeAjustes({ ...POR_DEFECTO, descanso }).descanso).toBe('Apagado')
+  })
+
+  test('mejor_serie', () => {
+    expect(resumenDeAjustes({ ...POR_DEFECTO, unoRM: 'mejor' }).unoRM).toBe('Mejor serie')
+  })
+
+  test.each([
+    ['sistema', 'Tema automático y colores de los días'],
+    ['oscuro', 'Tema oscuro y colores de los días'],
+    ['claro', 'Tema claro y colores de los días'],
+  ] as const)('el_tema_%s_se_resume_como_%p', (tema, esperado) => {
+    expect(resumenDeAjustes({ ...POR_DEFECTO, tema }).apariencia).toBe(esperado)
+  })
+})
+
+describe('objetivoNuevoEnTexto', () => {
+  test.each([
+    ['peso_reps', { series: 3, min: 8, max: 12 }, '3 × 8-12'],
+    ['corporal', { series: 3, min: 6, max: 10 }, '3 × 6-10'],
+    ['tiempo', { series: 3, min: 30, max: 60 }, '3 × 30 s-1 min'],
+    ['cardio', { series: 1, min: 1200, max: 1800 }, '1 × 20-30 min'],
+  ] as const)('el_objetivo_de_%s_se_dice_%p', (tipo, objetivo, esperado) => {
+    expect(objetivoNuevoEnTexto(tipo, objetivo)).toBe(esperado)
+  })
+
+  test('con_minimo_igual_al_maximo_no_repite_el_numero', () => {
+    expect(objetivoNuevoEnTexto('peso_reps', { series: 3, min: 8, max: 8 })).toBe('3 × 8')
+  })
+
+  test('los_objetivos_por_defecto_se_dicen_bien', () => {
+    expect(objetivoNuevoEnTexto('peso_reps', POR_DEFECTO.objetivoNuevo.peso_reps)).toBe('3 × 8-12')
+    expect(objetivoNuevoEnTexto('cardio', POR_DEFECTO.objetivoNuevo.cardio)).toBe('1 × 20-30 min')
   })
 })
