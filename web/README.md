@@ -28,7 +28,7 @@ La app se [diseñó entera](../README.md#diseño-de-la-app) antes de programarla
 - [x] La semana de un programa y crear un programa nuevo
 - [x] Una rutina y cada uno de sus ejercicios, también para crear una rutina nueva
 - [x] La biblioteca de ejercicios: buscador y filtros, la ficha de cada uno (progresión, notas y dónde se usa) y el formulario para crear o editar uno
-- [x] Ajustes: kilos o libras, kilómetros o millas, el paso de los botones del peso y del tiempo, el peso corporal, el objetivo de un ejercicio nuevo de cada tipo, cómo se calcula el 1RM, tema claro u oscuro, el color de cada día, y exportar, importar o borrar todos los datos
+- [x] Ajustes, en un menú por apartados: kilos o libras, kilómetros o millas, el paso de los botones del peso y del tiempo, el peso corporal, el objetivo de un ejercicio nuevo de cada tipo, cómo se calcula el 1RM, tema claro u oscuro, el color de cada día, y exportar, importar o borrar todos los datos
 
 ## Aspecto
 
@@ -78,7 +78,7 @@ web/
     │   └── Proteccion.tsx   # si una pantalla falla, un aviso con Reintentar en vez de la página en blanco
     ├── utiles/           # los ajustes, fechas y números en formato español (en kg o lb, km o millas), las medidas de cada serie, las de la gráfica, el color de cada día, la flecha de volver y los textos que pasan a párrafo
     └── paginas/          # una pantalla por archivo, o por carpeta si tiene piezas propias
-        ├── ajustes/      # los ajustes del dispositivo y tus datos (exportar, importar, borrar)
+        ├── ajustes/      # el menú de ajustes y sus apartados, con tus datos (exportar, importar, borrar)
         ├── ejercicios/   # la pestaña de Ejercicios
         │   ├── Biblioteca.tsx           # la lista, con buscador, filtros y los ocultos plegados
         │   ├── Ficha.tsx                # un ejercicio: progresión, notas, dónde se usa, duplicar, ocultar y borrar
@@ -254,7 +254,7 @@ La biblioteca (`/ejercicios`) junta los 153 ejercicios predefinidos y los propio
 
 ## Ajustes
 
-Desde el engranaje de *Hoy* (`/ajustes`). Arriba, los ajustes de la app: **unidad de peso** (kg o lb) y **de distancia** (km o millas), cuánto suben o bajan los **botones − y + del peso y del tiempo**, el **peso corporal**, con qué **objetivo** empieza un ejercicio nuevo de una rutina según su tipo, cómo se calcula el **1RM** (media de las series o mejor serie), el **temporizador de descanso** (activarlo, su duración, y si vibra o suena al acabar), el **tema** (oscuro, claro o automático) y el **color de cada día**. Debajo, tus datos: **Exportar datos** descarga un archivo con todo lo apuntado, después de confirmar con lo que se va a guardar; **Importar datos** carga uno y sustituye todo lo que hay; **Borrar todos tus datos** deja la app vacía para empezar de cero. La web y la app móvil no se conectan entre sí: los datos pasan de una a otra en ese archivo.
+Desde el engranaje de *Hoy* (`/ajustes`), un menú con un apartado por fila y, debajo de cada nombre, lo que hay puesto; cada uno abre su pantalla (`/ajustes/unidades`, `/ajustes/ejercicio-nuevo`, `/ajustes/descanso`, `/ajustes/1rm`, `/ajustes/apariencia` y `/ajustes/datos`). Los cinco primeros son los ajustes de la app: **unidad de peso** (kg o lb) y **de distancia** (km o millas), cuánto suben o bajan los **botones − y + del peso y del tiempo**, el **peso corporal**, con qué **objetivo** empieza un ejercicio nuevo de una rutina según su tipo, cómo se calcula el **1RM** (media de las series o mejor serie), el **temporizador de descanso** (activarlo, su duración, y si vibra o suena al acabar), el **tema** (oscuro, claro o automático) y el **color de cada día**. El último, tus datos: **Exportar datos** descarga un archivo con todo lo apuntado, después de confirmar con lo que se va a guardar; **Importar datos** carga uno y sustituye todo lo que hay; **Borrar todos tus datos** deja la app vacía para empezar de cero. La web y la app móvil no se conectan entre sí: los datos pasan de una a otra en ese archivo.
 
 - **Los ajustes son de cada dispositivo**: se guardan en el navegador (`utiles/ajustes.ts`), se aplican al momento, sin botón de guardar, y no van en el archivo de exportación (el diálogo de exportar lo avisa). Si el navegador no deja guardar, valen los de por defecto.
 - **La base de datos guarda siempre kilos**: en libras se convierte al enseñar y al apuntar, en un solo sitio (`utiles/numeros.ts`), y se redondea a una décima para que 135 lb no vuelva como 134,99. Lo mismo el volumen y el 1RM. Una serie que se guarda sin tocar el peso con el que arrancó el formulario manda el peso guardado tal cual, en kg: pasarlo por libras y de vuelta lo movería unos céntimos.

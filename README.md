@@ -82,7 +82,7 @@ La **app móvil para Android**, que es donde se va a usar de verdad (cada teléf
 - [x] Web: programas y rutinas — la semana de un programa, crear un programa, y una rutina con sus ejercicios y alternativas (también para crear una rutina nueva)
 - [x] Web: la biblioteca de ejercicios (buscador, ficha, notas y formulario)
 - [x] Exportar e importar los datos en un archivo, para pasarlos de un dispositivo a otro
-- [x] Ajustes: kilos o libras, kilómetros o millas, el paso de los botones del peso y del tiempo, el peso corporal, el objetivo con el que empieza un ejercicio nuevo de cada tipo, cómo se calcula el 1RM, tema claro u oscuro, el color de cada día y borrar todos los datos
+- [x] Ajustes, en un menú por apartados: kilos o libras, kilómetros o millas, el paso de los botones del peso y del tiempo, el peso corporal, el objetivo con el que empieza un ejercicio nuevo de cada tipo, cómo se calcula el 1RM, tema claro u oscuro, el color de cada día y borrar todos los datos
 - [x] Repaso final del diseño, pantalla a pantalla
 - [x] Una sola persona por instalación: sin usuarios en el backend (la app no va a ser una red social)
 - [x] Repaso completo: código, tests, documentación y diseño

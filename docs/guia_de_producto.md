@@ -137,7 +137,7 @@ La biblioteca viene con 153 ejercicios predefinidos en 19 grupos (con Cuerpo com
 | **X2** | Ficha | Descripción, progresión, notas y dónde se usa | X1 |
 | **X3** | Nuevo / editar ejercicio | Nombre, grupo, cómo se apunta y descripción | X1, X2 |
 | **A0** | Al abrir la app | Solo en el móvil: lo que sale en vez de la app si los datos del teléfono no se pueden abrir | Al abrir la app |
-| **A1** | Ajustes | Unidades, botones del peso y del tiempo, peso corporal, objetivo de cada tipo, 1RM, tema, colores de los días y tus datos (exportar, importar, borrar) | E1 (engranaje) |
+| **A1** | Ajustes | Un menú con seis apartados: unidades, botones del peso y del tiempo, peso corporal, objetivo de cada tipo, 1RM, tema, colores de los días y tus datos (exportar, importar, borrar) | E1 (engranaje) |
 
 **Cómo se cuentan.** Un código es una pantalla que hay que programar; los bocetos que comparten código son la misma pantalla en otro estado (H2 y H2 editando, P4 nuevo, existente y oculto). El corte está entre **leer y escribir**: la ficha de un ejercicio (X2) y su formulario (X3) son pantallas distintas, y por lo mismo lo son la semana de un programa (P2) y el formulario de uno nuevo (P5). En cambio, **crear y editar con el mismo formulario no se separan**: X3 sirve para los dos, y P4 también, porque un ejercicio de una rutina no tiene versión de solo leer. Son un componente con un id opcional sirviendo a dos rutas.
 
@@ -387,20 +387,26 @@ En el móvil los datos solo existen en el teléfono. Si al abrir la app no se pu
 
 ### A1 · Ajustes
 
-Se llega con el engranaje de arriba a la derecha de *Hoy*. Tiene cuatro apartados. Los tres primeros se aplican al momento, sin botón de guardar, y son de cada dispositivo: no van en el archivo de exportación.
+Se llega con el engranaje de arriba a la derecha de *Hoy*. Es un **menú de seis apartados**, como los ajustes del teléfono: cada fila dice debajo lo que hay puesto (*Kilos, kilómetros y 78 kg de peso corporal*, *Apagado*, *Media de las series*…) y abre su propia pantalla, cuya flecha vuelve al menú. Todos juntos eran una sola pantalla larguísima. Salvo *Tus datos*, se aplican al momento, sin botón de guardar, y son de cada dispositivo: no van en el archivo de exportación. En el móvil, al final del menú está la versión de la app.
 
-**Entrenamiento**
+**Unidades y medidas**
 
 - **Unidad de peso**: kilos o libras. Lo apuntado se guarda igual; solo cambia cómo se ve y en qué unidad se escribe.
 - **Unidad de distancia**: kilómetros o millas, para el cardio.
 - **Peso corporal**: el tuyo, con el que empieza cada serie de un ejercicio de peso corporal (se guarda con la serie, pero ningún cálculo lo usa).
 - **Botones − y + del peso** y **del tiempo**: cuánto suben o bajan cada vez. El número lo escribe el usuario (por defecto, 1 kg y 1 s).
-- **Ejercicio nuevo en una rutina**: el objetivo con el que empieza cada ejercicio que se añade a una rutina, uno por tipo (por defecto, 3 × 8-12 en peso y repeticiones, 3 × 6-10 en peso corporal, 3 × 30 s-1 min en tiempo y 1 × 20-30 min en cardio). Luego se cambia en cada uno.
-- **1RM estimado**: la **media de las series** (por defecto) o la **mejor serie** del día. Es lo que dice si un ejercicio ha mejorado, en el día del historial y en la gráfica de progresión, que cambian a la vez. La media cuenta el progreso de las series de después, que es donde está en las rutinas de doble progresión; la mejor serie es lo habitual en el entrenamiento de fuerza máxima.
+
+**Ejercicio nuevo en una rutina**
+
+- El objetivo con el que empieza cada ejercicio que se añade a una rutina, uno por tipo (por defecto, 3 × 8-12 en peso y repeticiones, 3 × 6-10 en peso corporal, 3 × 30 s-1 min en tiempo y 1 × 20-30 min en cardio). Luego se cambia en cada uno. Cada tipo sale plegado con su objetivo y, al tocarlo, se abren sus campos, de uno en uno.
 
 **Descanso entre series**
 
-- **Temporizador de descanso**: apagado por defecto, y entonces el apartado es solo este interruptor. Encendido: la **duración** de cada descanso (de 15 segundos a 30 minutos; por defecto, 3 minutos), **vibrar** y **sonar** al acabar (los dos encendidos por defecto; en la web, vibrar solo sale si el navegador sabe hacerlo) y, en el móvil, **avisar con la pantalla apagada**. En el móvil, encenderlo pide el permiso de avisos de Android; si no se da, la app pregunta si usarlo sin ese aviso (*Usar sin aviso*), ofrece abrir los ajustes del teléfono para darlo (después hay que volver y encenderlo otra vez), o se cancela. Si el permiso se quita más tarde desde Android, se apaga solo el aviso.
+- **Temporizador de descanso**: apagado por defecto, y entonces la pantalla es solo este interruptor. Encendido: la **duración** de cada descanso (de 15 segundos a 30 minutos; por defecto, 3 minutos), **vibrar** y **sonar** al acabar (los dos encendidos por defecto; en la web, vibrar solo sale si el navegador sabe hacerlo) y, en el móvil, **avisar con la pantalla apagada**. En el móvil, encenderlo pide el permiso de avisos de Android; si no se da, la app pregunta si usarlo sin ese aviso (*Usar sin aviso*), ofrece abrir los ajustes del teléfono para darlo (después hay que volver y encenderlo otra vez), o se cancela. Si el permiso se quita más tarde desde Android, se apaga solo el aviso.
+
+**1RM estimado**
+
+- La **media de las series** (por defecto) o la **mejor serie** del día. Es lo que dice si un ejercicio ha mejorado, en el día del historial y en la gráfica de progresión, que cambian a la vez. La media cuenta el progreso de las series de después, que es donde está en las rutinas de doble progresión; la mejor serie es lo habitual en el entrenamiento de fuerza máxima.
 
 **Apariencia**
 
