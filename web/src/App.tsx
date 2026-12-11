@@ -5,6 +5,12 @@ import { Pestanas } from './componentes/Pestanas'
 import { Proteccion } from './componentes/Proteccion'
 import { VigilanteDeDescanso } from './componentes/VigilanteDeDescanso'
 import { Ajustes } from './paginas/ajustes/Ajustes'
+import { AjustesDescanso } from './paginas/ajustes/AjustesDescanso'
+import { Apariencia } from './paginas/ajustes/Apariencia'
+import { EjercicioNuevo } from './paginas/ajustes/EjercicioNuevo'
+import { TusDatos } from './paginas/ajustes/TusDatos'
+import { Unidades } from './paginas/ajustes/Unidades'
+import { UnoRM } from './paginas/ajustes/UnoRM'
 import { Biblioteca } from './paginas/ejercicios/Biblioteca'
 import { Ficha } from './paginas/ejercicios/Ficha'
 import { Formulario } from './paginas/ejercicios/Formulario'
@@ -62,6 +68,12 @@ export default function App() {
             />
             <Route path="/programas/:programaId" element={<Semana key={pathname} />} />
             <Route path="/ajustes" element={<Ajustes />} />
+            <Route path="/ajustes/unidades" element={<Unidades />} />
+            <Route path="/ajustes/ejercicio-nuevo" element={<EjercicioNuevo />} />
+            <Route path="/ajustes/descanso" element={<AjustesDescanso />} />
+            <Route path="/ajustes/1rm" element={<UnoRM />} />
+            <Route path="/ajustes/apariencia" element={<Apariencia />} />
+            <Route path="/ajustes/datos" element={<TusDatos />} />
             <Route path="/ejercicios" element={<Biblioteca />} />
             {/* "nuevo" antes que el id, o se leería como uno. */}
             <Route path="/ejercicios/nuevo" element={<Formulario />} />

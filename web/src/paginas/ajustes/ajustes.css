@@ -12,19 +12,62 @@
   flex-shrink: 0;
 }
 
-.ajustes-bloque {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+/* El menú: las filas de cada grupo en un recuadro. También los tipos de ejercicio de
+   «Ejercicio nuevo en una rutina», que se despliegan. */
+.ajustes-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
 }
 
-/* Entrenamiento, Apariencia, Tus datos: centrados y más grandes que el rótulo de una lista
-   (decisión del autor: a 12,5 px se veían muy pequeños para separar los apartados). */
-.ajustes-bloque .rotulo {
-  margin: 8px 0 0;
+.ajustes-lista li + li {
+  border-top: 1px solid var(--borde);
+}
+
+.ajustes-lista .ajustes-fila {
+  width: 100%;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border: none;
+  border-radius: var(--radio);
+  background: none;
+  color: var(--texto);
+  text-align: left;
+  text-decoration: none;
+}
+
+.ajustes-fila .icono {
+  color: var(--texto-tenue);
+}
+
+.ajustes-fila-texto {
+  flex-grow: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ajustes-fila-texto strong {
   font-size: 15px;
   font-weight: 600;
-  text-align: center;
+}
+
+.ajustes-fila-texto span {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--texto-tenue);
+}
+
+.ajustes-ayuda {
+  margin: 0;
+  font-size: 14px;
+  color: var(--texto-tenue);
 }
 
 .ajustes-tarjeta {
@@ -55,9 +98,10 @@
 }
 
 /* El título de cada tarjeta, centrado (decisión del autor). */
-.ajustes-tarjeta h3 {
+.ajustes-tarjeta h2 {
   margin: 0;
   font-size: 15px;
+  line-height: 1.5;
   font-weight: 600;
   text-align: center;
 }
@@ -118,7 +162,10 @@
 }
 
 /* Una frase corta bajo un control, centrada como el título de su tarjeta (el tema). */
-.ajustes-tarjeta p.ajustes-centrado {
+.ajustes p.ajustes-centrado {
+  margin: 0;
+  font-size: 14px;
+  color: var(--texto-tenue);
   text-align: center;
 }
 
@@ -225,23 +272,12 @@
   margin-top: 8px;
 }
 
-/* Un recuadro por tipo de ejercicio en «Ejercicio nuevo en una rutina». */
+/* Los campos de un tipo en «Ejercicio nuevo en una rutina», bajo su fila. */
 .ajustes-objetivo {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 14px 12px 12px;
-  background: var(--fondo);
-  border: 1px solid var(--borde);
-  border-radius: var(--radio);
-}
-
-.ajustes-objetivo h4 {
-  margin: 0;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--borde);
-  font-size: 14px;
-  font-weight: 600;
+  padding: 4px 16px 16px;
 }
 
 /* Las casillas de este recuadro son más estrechas que las de una serie: los números,

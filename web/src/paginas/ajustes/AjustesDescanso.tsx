@@ -2,9 +2,10 @@ import { useState } from 'react'
 
 import { CampoDeDuracion } from '../../componentes/CampoDeDuracion'
 import { Interruptor } from '../../componentes/Interruptor'
-import { type Ajustes, cambiarAjustes } from '../../utiles/ajustes'
+import { type Ajustes, cambiarAjustes, useAjustes } from '../../utiles/ajustes'
 import { duracionDelDescansoValida } from '../../utiles/descanso'
 import { pararDescanso } from '../../utiles/temporizador'
+import { PantallaDeAjustes } from './PantallaDeAjustes'
 
 // Lo del navegador también apagado: así se sabe antes de encenderlo (decisión del autor).
 const AYUDA =
@@ -41,17 +42,17 @@ function Duracion({ ajustes }: { ajustes: Ajustes }) {
 }
 
 /**
- * El apartado «Descanso entre series» de Ajustes. Apagado (lo de por defecto), solo el
+ * Ajustes, «Descanso entre series». Apagado (lo de por defecto), solo el
  * interruptor: el temporizador no aparece en ningún otro sitio (decisión del autor).
  */
-export function AjustesDescanso({ ajustes }: { ajustes: Ajustes }) {
+export function AjustesDescanso() {
+  const ajustes = useAjustes()
   const { activo, vibrar, sonar } = ajustes.descanso
   // Solo se ofrece vibrar si el navegador sabe hacerlo (en el iPhone, por ejemplo, no).
   const puedeVibrar = typeof navigator !== 'undefined' && 'vibrate' in navigator
 
   return (
-    <section className="ajustes-bloque">
-      <h2 className="rotulo">Descanso entre series</h2>
+    <PantallaDeAjustes titulo="Descanso entre series">
       <Interruptor
         titulo="Temporizador de descanso"
         ayuda={AYUDA}
@@ -84,6 +85,6 @@ export function AjustesDescanso({ ajustes }: { ajustes: Ajustes }) {
           )}
         </>
       )}
-    </section>
+    </PantallaDeAjustes>
   )
 }
