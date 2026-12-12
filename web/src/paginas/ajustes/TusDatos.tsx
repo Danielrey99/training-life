@@ -254,7 +254,7 @@ export function TusDatos() {
             setHecho(
               describir(cargado) === 'nada'
                 ? 'Datos cargados. El archivo no tenía nada apuntado.'
-                : `Datos cargados: ${describir(cargado)}.`,
+                : `Datos cargados. Ahora tienes ${describir(cargado)}.`,
             )
           }}
           alCancelar={() => setPendiente(null)}
