@@ -83,7 +83,7 @@ web/
         │   ├── Biblioteca.tsx           # la lista, con buscador, filtros y los ocultos plegados
         │   ├── Ficha.tsx                # un ejercicio: progresión, notas, dónde se usa, duplicar, ocultar y borrar
         │   ├── Formulario.tsx           # crear o editar un ejercicio
-        │   ├── HojaDeGrupos.tsx         # la hoja del filtro por grupo muscular
+        │   ├── HojaDeGrupos.tsx         # la hoja de grupos musculares: filtro y formulario
         │   ├── tiposDeRegistro.ts       # las cuatro formas de apuntar un ejercicio, con su ayuda
         │   └── ejercicios.css
         ├── historial/    # la pestaña de Historial
