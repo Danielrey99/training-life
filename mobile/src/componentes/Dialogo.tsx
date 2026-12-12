@@ -28,9 +28,10 @@ type Props = {
       alConfirmar: () => Promise<void>
       /**
        * Una segunda forma de seguir (con recuadro, entre las otras dos): los tres botones van
-       * apilados. «Activar y quitarlos», junto a «Activar y dejarlos».
+       * apilados. «Activar y quitarlos», junto a «Activar y dejarlos». Con `peligro`, en rojo y
+       * sin fondo: «Borrar» bajo «Conservar», en la sesión sin series con nota.
        */
-      otra?: { texto: string; alElegir: () => Promise<void> }
+      otra?: { texto: string; alElegir: () => Promise<void>; peligro?: boolean }
       /**
        * Un botón pequeño con icono a la derecha del de confirmar, del mismo verde: la misma
        * acción por otro camino (el de la flecha de «¿Exportar tus datos?», que guarda el archivo
@@ -156,6 +157,7 @@ export function Dialogo({
                 <Boton
                   texto={otra.texto}
                   alPulsar={() => void aceptar(otra.alElegir)}
+                  variante={otra.peligro ? 'peligro' : 'normal'}
                   desactivado={enCurso}
                 />
                 <Boton texto={cancelar} alPulsar={alCancelar} desactivado={enCurso} />

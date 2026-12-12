@@ -420,17 +420,19 @@ export function Sesion() {
         // porque borrarla se lleva la nota (decisión del autor).
         <Dialogo
           titulo="¿Borrar la sesión?"
-          cuerpo="No has apuntado ninguna serie, pero tiene una nota. Si la borras, se pierde también la nota. Si la conservas, seguirá en la pestaña Entrenar para que apuntes las series más tarde."
-          confirmar="Borrar"
-          peligro
-          alConfirmar={async () => {
-            await api.borrarEntrenamiento(activa.id)
-            pararElDescanso()
-            navegar(alCancelar, { replace: true })
-          }}
+          cuerpo="No has apuntado ninguna serie, pero tiene una nota. Si la conservas, seguirá en la pestaña Entrenar para que apuntes las series más tarde. Si la borras, se pierde también la nota."
+          // Conservar, en verde y arriba: no se pierde nada. Borrar, en rojo debajo (decisión
+          // del autor, 12-12-2026).
+          confirmar="Conservar"
+          alConfirmar={async () => volverAtras(padre)}
           otra={{
-            texto: 'Conservar',
-            alElegir: async () => volverAtras(padre),
+            texto: 'Borrar',
+            peligro: true,
+            alElegir: async () => {
+              await api.borrarEntrenamiento(activa.id)
+              pararElDescanso()
+              navegar(alCancelar, { replace: true })
+            },
           }}
           // No «Cancelar»: junto a «Borrar» y «Conservar» no se sabría qué cancela.
           cancelar="Seguir apuntando"

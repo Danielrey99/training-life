@@ -21,8 +21,9 @@ type Props = Comunes &
         peligro?: boolean
         alConfirmar: () => Promise<void>
         // Una segunda forma de seguir (con recuadro, entre las otras dos): los tres botones
-        // van apilados. «Activar y quitarlos», junto a «Activar y dejarlos».
-        otra?: { texto: string; alElegir: () => Promise<void> }
+        // van apilados. «Activar y quitarlos», junto a «Activar y dejarlos». Con `peligro`,
+        // en rojo y sin fondo: «Borrar» bajo «Conservar», en la sesión sin series con nota.
+        otra?: { texto: string; alElegir: () => Promise<void>; peligro?: boolean }
         soloAviso?: undefined
       }
     | {
@@ -43,6 +44,9 @@ type Props = Comunes &
  *
  * Espera a que termine la acción antes de cerrarse, y si falla enseña el motivo
  * dentro del propio diálogo: cerrarlo sin más haría creer que se hizo.
+ *
+ * Al abrirse, el foco va al botón de confirmar, salvo si es rojo: entonces va a *Cancelar*,
+ * para que un Enter sin querer no borre nada (decisión del autor, 12-12-2026).
  */
 export function Dialogo({
   titulo,
@@ -121,7 +125,13 @@ export function Dialogo({
         ) : (
           <div className={otra ? 'dialogo-botones apilados' : 'dialogo-botones'}>
             {!otra && (
-              <button type="button" className="boton" onClick={alCancelar} disabled={enCurso}>
+              <button
+                type="button"
+                className="boton"
+                onClick={alCancelar}
+                disabled={enCurso}
+                autoFocus={peligro}
+              >
                 {cancelar}
               </button>
             )}
@@ -130,7 +140,7 @@ export function Dialogo({
               className={peligro ? 'boton boton-peligro' : 'boton boton-principal'}
               onClick={() => void aceptar(alConfirmar)}
               disabled={enCurso}
-              autoFocus
+              autoFocus={!peligro}
             >
               {confirmar}
             </button>
@@ -138,13 +148,19 @@ export function Dialogo({
               <>
                 <button
                   type="button"
-                  className="boton"
+                  className={otra.peligro ? 'boton boton-texto peligro' : 'boton'}
                   onClick={() => void aceptar(otra.alElegir)}
                   disabled={enCurso}
                 >
                   {otra.texto}
                 </button>
-                <button type="button" className="boton" onClick={alCancelar} disabled={enCurso}>
+                <button
+                  type="button"
+                  className="boton"
+                  onClick={alCancelar}
+                  disabled={enCurso}
+                  autoFocus={peligro}
+                >
                   {cancelar}
                 </button>
               </>
