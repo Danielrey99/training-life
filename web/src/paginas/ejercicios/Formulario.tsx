@@ -8,6 +8,7 @@ import { Icono } from '../../componentes/Icono'
 import { FalloAlCargar } from '../../componentes/Proteccion'
 import { claveDeNombre, nombreDeCopia } from '../../utiles/nombres'
 import { useVolver } from '../../utiles/volver'
+import { HojaDeGrupos } from './HojaDeGrupos'
 import { TIPOS } from './tiposDeRegistro'
 import '../historial/historial.css'
 import '../sesion/sesion.css'
@@ -46,6 +47,7 @@ export function Formulario() {
   const [error, setError] = useState<unknown>(null)
   const [falta, setFalta] = useState<Falta>({})
   const [guardando, setGuardando] = useState(false)
+  const [eligiendoGrupo, setEligiendoGrupo] = useState(false)
   const [fallo, setFallo] = useState<string | null>(null)
   const padre =
     id !== null ? `/ejercicios/${id}` : de !== null ? `/ejercicios/${de}` : '/ejercicios'
@@ -131,6 +133,8 @@ export function Formulario() {
   if (error) return <FalloAlCargar fallo={error} />
   if (!grupos) return <p className="aviso">Cargando…</p>
 
+  const nombreDelGrupo = grupos.find((uno) => String(uno.id) === grupo)?.nombre
+
   return (
     <form className="formulario-ejercicio" onSubmit={guardar} noValidate>
       <header className="sesion-cabecera">
@@ -169,30 +173,25 @@ export function Formulario() {
         {falta.nombre && <span className="fallo">{falta.nombre}</span>}
       </label>
 
-      <label className="campo">
+      {/* En una hoja, como en el móvil, y no con la lista del navegador, que cambia en cada uno
+          (decisión del autor, 12-12-2026). */}
+      <div className="campo">
         <span className="campo-etiqueta">Grupo muscular</span>
-        <select
-          className="campo-texto"
-          value={grupo}
-          onChange={(evento) => {
-            setGrupo(evento.target.value)
-            setFalta((antes) => ({ ...antes, grupo: undefined }))
-            // Elegir el grupo Cardio marca solo el tipo Cardio, y se puede cambiar antes de crear.
-            const elegido = grupos.find((uno) => String(uno.id) === evento.target.value)
-            if (id === null && elegido?.nombre === 'Cardio') setTipo('cardio')
-          }}
+        <button
+          type="button"
+          className="campo-texto campo-desplegable"
+          aria-label="Grupo muscular"
+          aria-invalid={Boolean(falta.grupo)}
+          disabled={guardando}
+          onClick={() => setEligiendoGrupo(true)}
         >
-          <option value="" disabled>
-            Elige uno
-          </option>
-          {grupos.map((uno) => (
-            <option key={uno.id} value={uno.id}>
-              {uno.nombre}
-            </option>
-          ))}
-        </select>
+          <span className={nombreDelGrupo ? undefined : 'campo-desplegable-vacio'}>
+            {nombreDelGrupo ?? 'Elige uno'}
+          </span>
+          <Icono nombre="abajo" pequeno />
+        </button>
         {falta.grupo && <span className="fallo">{falta.grupo}</span>}
-      </label>
+      </div>
 
       <fieldset className="campo tipo-campo">
         <legend className="campo-etiqueta">Cómo se apunta</legend>
@@ -243,6 +242,24 @@ export function Formulario() {
           onChange={(evento) => setDescripcion(evento.target.value)}
         />
       </label>
+
+      {eligiendoGrupo && (
+        <HojaDeGrupos
+          grupos={grupos}
+          elegido={grupo === '' ? null : Number(grupo)}
+          paraElegir
+          alElegir={(elegido) => {
+            setEligiendoGrupo(false)
+            if (elegido === null) return
+            setGrupo(String(elegido))
+            setFalta((antes) => ({ ...antes, grupo: undefined }))
+            // Elegir el grupo Cardio marca solo el tipo Cardio, y se puede cambiar antes de crear.
+            const suNombre = grupos.find((uno) => uno.id === elegido)?.nombre
+            if (id === null && suNombre === 'Cardio') setTipo('cardio')
+          }}
+          alCerrar={() => setEligiendoGrupo(false)}
+        />
+      )}
     </form>
   )
 }

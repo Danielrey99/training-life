@@ -11,14 +11,19 @@ type Props = {
   elegido: number | null
   alElegir: (grupo: number | null) => void
   alCerrar: () => void
+  // Para elegir el grupo de un ejercicio (X3): sin *Todos* y sin el subtítulo del filtro.
+  paraElegir?: boolean
 }
 
 /**
  * La hoja del filtro por grupo muscular de la biblioteca: *Todos los grupos musculares* y debajo
  * los grupos en dos columnas. Son muchos: en una fila de píldoras no se veían, y envueltas
  * ocupaban media pantalla encima de la lista. Elegir uno filtra y cierra la hoja.
+ *
+ * Sirve también para elegir el grupo de un ejercicio nuevo o editado (`paraElegir`), igual que
+ * en el móvil (decisión del autor, 12-12-2026: antes era la lista del navegador).
  */
-export function HojaDeGrupos({ grupos, elegido, alElegir, alCerrar }: Props) {
+export function HojaDeGrupos({ grupos, elegido, alElegir, alCerrar, paraElegir = false }: Props) {
   useEffect(() => {
     function alPulsarTecla(evento: KeyboardEvent) {
       if (evento.key === 'Escape') alCerrar()
@@ -52,9 +57,11 @@ export function HojaDeGrupos({ grupos, elegido, alElegir, alCerrar }: Props) {
       >
         <span className="hoja-asa" />
         <h2 id="hoja-titulo">Grupo muscular</h2>
-        <p className="hoja-subtitulo">Solo se verán los ejercicios de ese grupo.</p>
-        <div className="grupos-rejilla">
-          <div className="grupos-todos">{boton(null, TODOS_LOS_GRUPOS)}</div>
+        {!paraElegir && (
+          <p className="hoja-subtitulo">Solo se verán los ejercicios de ese grupo.</p>
+        )}
+        <div className={paraElegir ? 'grupos-rejilla grupos-sin-subtitulo' : 'grupos-rejilla'}>
+          {!paraElegir && <div className="grupos-todos">{boton(null, TODOS_LOS_GRUPOS)}</div>}
           {grupos.map((uno) => boton(uno.id, uno.nombre))}
         </div>
       </div>

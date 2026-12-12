@@ -35,6 +35,30 @@
   gap: 8px;
 }
 
+/* Sin subtítulo (al elegir el grupo de un ejercicio), un poco de aire bajo el título. */
+.grupos-sin-subtitulo {
+  margin-top: 12px;
+}
+
+/* El campo del grupo de X3, que abre la hoja: el grupo a la izquierda y ▾ a la derecha. */
+.campo-desplegable {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.campo-desplegable .icono {
+  flex-shrink: 0;
+  color: var(--texto-tenue);
+}
+
+.campo-desplegable-vacio {
+  color: var(--texto-tenue);
+}
+
 .grupos-todos {
   grid-column: 1 / -1;
   display: flex;
