@@ -641,7 +641,8 @@ export function Ejercicio() {
       )}
       {pregunta === 'borrar' && origen.tipo === 'existente' && aviso && (
         <Dialogo
-          titulo={`¿Borrar ${guardado}?`}
+          // Con la rutina: «¿Borrar Press banca?» a secas es lo que pregunta borrarlo de la app.
+          titulo={`¿Borrar ${guardado} de ${origen.rutina.nombre}?`}
           cuerpo={conAviso(
             loQueSePierde(aviso, huecoOculto),
             conAviso(
