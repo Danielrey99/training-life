@@ -591,7 +591,7 @@ function HojaDelDia({ dia, programa, resumen, ejercicios, alCambiar, alCerrar }:
         {cambiado && (
           <button
             type="button"
-            className="planificar-restablecer-dia"
+            className="boton boton-texto planificar-restablecer-dia"
             onClick={() => void guardar(() => api.restablecerDia(dia.fecha))}
             disabled={guardando}
           >

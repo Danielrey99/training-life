@@ -71,7 +71,7 @@ export function HojaDescanso({ descanso, alCerrar }: Props) {
   }
 
   return (
-    <Hoja titulo="Descanso" alCerrar={alCerrar} conCruz>
+    <Hoja titulo="Descanso" alCerrar={alCerrar}>
       <View style={estilos.cuerpo}>
         <View style={estilos.tiempo}>
           <Text style={[estilos.numero, { color: colorDelTiempo }]}>

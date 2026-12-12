@@ -492,15 +492,17 @@ function HojaDelDia({ dia, programa, resumen, ejercicios, alCambiar, alCerrar }:
           </>
         )}
 
+        {/* Secundario, con recuadro y sin fondo, como *Usar el de la app* en la hoja del color
+            (decisión del autor, 12-12-2026). */}
         {cambiado && (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void guardar(() => api.restablecerDia(dia.fecha))}
-            disabled={guardando}
-            style={e.restablecerDia}
-          >
-            <Text style={e.restablecerDiaTexto}>Restablecer este día</Text>
-          </Pressable>
+          <View style={e.restablecerDia}>
+            <Boton
+              variante="secundaria"
+              texto="Restablecer este día"
+              alPulsar={() => void guardar(() => api.restablecerDia(dia.fecha))}
+              desactivado={guardando}
+            />
+          </View>
         )}
       </Hoja>
 
@@ -597,14 +599,6 @@ function useEstilos(c: Colores) {
       color: c.textoTenue,
     },
     fallo: { fontSize: 14, lineHeight: 20, color: c.error, paddingVertical: 8 },
-    restablecerDia: {
-      minHeight: 44,
-      marginTop: 6,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderTopWidth: 1,
-      borderTopColor: c.borde,
-    },
-    restablecerDiaTexto: { fontSize: 14, fontWeight: '600', color: c.textoTenue },
+    restablecerDia: { marginTop: 12 },
   })
 }

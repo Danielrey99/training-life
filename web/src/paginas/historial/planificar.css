@@ -168,18 +168,10 @@
   align-self: stretch;
 }
 
-/* En la hoja del día: *Restablecer este día*, al pie y sin recuadro. */
+/* En la hoja del día: *Restablecer este día*, al pie, secundario (con recuadro y sin fondo),
+   como *Usar el de la app* en la hoja del color (decisión del autor, 12-12-2026). */
 .planificar-restablecer-dia {
-  font: inherit;
-  min-height: 44px;
-  margin-top: 6px;
-  border: none;
-  border-top: 1px solid var(--borde);
-  background: none;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--texto-tenue);
-  cursor: pointer;
+  margin-top: 12px;
 }
 
 .planificar-oculta {

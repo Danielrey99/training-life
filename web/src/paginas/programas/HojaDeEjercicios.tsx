@@ -92,7 +92,7 @@ export function HojaDeEjercicios({
         <DesplegableDeGrupo grupos={conEjercicios} elegido={grupo} alElegir={setGrupo} />
 
         {lista.length === 0 && (
-          <p className="hoja-vacia">
+          <p className="hoja-vacia hoja-vacia-centrada">
             {elegibles.length === 0
               ? 'No hay más ejercicios para elegir.'
               : 'Ningún ejercicio se llama así.'}

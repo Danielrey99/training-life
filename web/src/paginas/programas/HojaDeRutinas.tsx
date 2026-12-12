@@ -70,7 +70,9 @@ export function HojaDeRutinas({
         <p className="hoja-subtitulo">
           {alCrearNueva ? 'Elige una de tus rutinas o crea una nueva' : 'Elige una de tus rutinas'}
         </p>
-        {rutinas.length === 0 && <p className="hoja-vacia">Todavía no tienes rutinas.</p>}
+        {rutinas.length === 0 && (
+          <p className="hoja-vacia hoja-vacia-centrada">Todavía no tienes rutinas.</p>
+        )}
         {[...primero, ...resto].map((rutina) => (
           <button
             key={rutina.id}

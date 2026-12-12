@@ -62,12 +62,7 @@ export function HojaDescanso({ descanso, alCerrar }: Props) {
         onClick={(evento) => evento.stopPropagation()}
       >
         <span className="hoja-asa" />
-        <div className="hoja-descanso-cabecera">
-          <h2 id="hoja-descanso-titulo">Descanso</h2>
-          <button type="button" className="boton-icono" aria-label="Cerrar" onClick={alCerrar}>
-            <Icono nombre="quitar" pequeno />
-          </button>
-        </div>
+        <h2 id="hoja-descanso-titulo">Descanso</h2>
         <div className={`hoja-descanso-tiempo ${estado}`}>
           <span className="num">{textoDelTiempo(descanso, ahora)}</span>
           <span>{textoDeLaHoja(descanso, ahora)}</span>

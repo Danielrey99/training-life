@@ -344,6 +344,12 @@
   margin: 0;
 }
 
+/* Una frase sola en una hoja de elegir («Todavía no tienes rutinas.»), centrada, como en el
+   móvil; la de H1b, con su botón debajo, se queda a la izquierda. */
+.hoja-vacia-centrada {
+  text-align: center;
+}
+
 /* En el PC, la hoja es una ventana centrada: abajo del todo quedaría lejos. */
 @media (min-width: 900px) {
   .hoja-fondo {

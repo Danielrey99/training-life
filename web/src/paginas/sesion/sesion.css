@@ -705,17 +705,6 @@
   margin-bottom: 0;
 }
 
-.hoja-descanso-cabecera {
-  display: flex;
-  align-items: center;
-  margin: -4px -8px 0 0;
-}
-
-.hoja-descanso-cabecera h2 {
-  flex-grow: 1;
-  text-align: left;
-}
-
 .hoja-descanso-tiempo {
   display: flex;
   flex-direction: column;
