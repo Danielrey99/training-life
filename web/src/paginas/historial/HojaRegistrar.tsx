@@ -183,11 +183,14 @@ export function HojaRegistrar({ fecha, alCerrar }: Props) {
         ) : null}
         {!resumen && !error && <p className="hoja-subtitulo">Cargando…</p>}
 
-        {resumen?.situacion === 'primera_vez' && (
+        {/* Sin nada que elegir (no hay rutinas, o están todas ocultas) se dice por qué: si no, la
+          hoja se quedaría vacía bajo «Elige qué rutina hiciste» (decisión del autor, 13-12-2026). */}
+        {resumen && cuentan.length === 0 && otras.length === 0 && (
           <div className="hoja-vacia">
             <p>
-              Todavía no tienes rutinas. Crea una en la pestaña Programas para poder apuntar lo que
-              hiciste.
+              {resumen.situacion === 'primera_vez'
+                ? 'Todavía no tienes rutinas. Crea una en la pestaña Programas para poder apuntar lo que hiciste.'
+                : 'No tienes ninguna rutina a la vista. Crea una o muestra una oculta en la pestaña Programas para poder apuntar lo que hiciste.'}
             </p>
             <Link to="/programas" className="boton">
               Ir a Programas
