@@ -233,9 +233,8 @@ export function TusDatos() {
     >
       <Tarjeta>
         <Parrafo>
-          Guarda en un archivo todo lo que has apuntado, con tus rutinas, programas, sesiones y
-          notas. Sirve para pasarlo a otro dispositivo o para tener una copia. Los ajustes no van en
-          el archivo.
+          Guarda en un archivo todo lo que has apuntado: rutinas, programas, sesiones y notas. Sirve
+          para pasarlo a otro dispositivo o para tener una copia. Los ajustes no van en el archivo.
         </Parrafo>
         <Boton
           texto="Exportar datos"
