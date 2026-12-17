@@ -96,6 +96,7 @@ La **app móvil para Android**, que es donde se va a usar de verdad (cada teléf
 - [x] Móvil: la progresión de cada ejercicio en una gráfica, planificar los próximos días y el resumen de volumen y constancia
 - [x] Móvil: los ajustes completos, y cada pantalla probada con nombres de 90 caracteres para que un texto largo nunca se salga ni se corte
 - [x] Móvil: poner al día la base del teléfono sin poder perder datos (copia antes, todo o nada, comprobación de filas y claves ajenas) y un aviso para compartir el archivo si no se puede abrir
+- [x] Repaso completo antes del APK 0.5.0: probado como un usuario (también miles de acciones al azar contra el backend y la lógica del móvil, y toques al azar en el emulador), sin cierres de la app ni series que desaparezcan sin borrarlas
 - [ ] Móvil: revisión completa de la app en el teléfono
 - [ ] Web: un diseño propio para el PC, aprovechando el ancho de la pantalla
 
