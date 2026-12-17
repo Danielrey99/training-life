@@ -34,6 +34,7 @@
     "plugins": [
       "expo-router",
       "./plugins/firma.js",
+      "./plugins/sinRecrear.js",
       [
         "expo-splash-screen",
         {
