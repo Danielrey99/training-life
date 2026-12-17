@@ -35,6 +35,7 @@ import { RADIO, useColores, type Colores } from '../../tema'
 import { useAjustes } from '../../utiles/ajustes'
 import { colorDelDia } from '../../utiles/colores'
 import { fechaCompleta, fechaEnFrase, hoy } from '../../utiles/fechas'
+import { useSinGuardar } from '../../utiles/sinGuardar'
 import {
   cuantosDias,
   diasCambiadosAMano,
@@ -157,6 +158,8 @@ export function Semana() {
     !!dias &&
     (nombre !== programa.nombre ||
       DIAS.some((dia) => (dias[dia]?.id ?? null) !== (diasDe(programa)[dia]?.id ?? null)))
+
+  useSinGuardar(hayCambios)
 
   // El atrás de Android hace lo mismo que la flecha (decisión del autor). Mientras se edita,
   // con algo cambiado, pregunta antes de descartarlo, porque ese gesto se hace sin querer.

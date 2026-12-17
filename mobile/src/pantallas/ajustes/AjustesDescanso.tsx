@@ -154,7 +154,7 @@ export function AjustesDescanso() {
           />
           <Interruptor
             titulo="Sonar al acabar"
-            ayuda="Suena un pitido corto, también por los auriculares."
+            ayuda="Suena un pitido corto, también por los auriculares. Con el teléfono en silencio o en vibración no suena."
             encendido={sonar}
             alCambiar={() => cambiar({ sonar: !sonar })}
           />

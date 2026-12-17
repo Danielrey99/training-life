@@ -48,6 +48,14 @@ export interface Respuesta {
 
 // --- Lo que llega en la petición ---------------------------------------------------------
 
+/** `LISTA_DE_IDS` de `backend/app/routers/entrenamientos.py`. */
+const LISTA_DE_IDS = '^([0-9]{1,18}(,[0-9]{1,18})*)?$'
+
+function aIds(texto: string | null | undefined): number[] | null {
+  if (texto === null || texto === undefined) return null
+  return texto === '' ? [] : texto.split(',').map(Number)
+}
+
 /**
  * Lo que trae una petición, con lectores que apuntan los errores en un solo `Validador`.
  * Cada ruta lee primero lo de la ruta, luego la consulta y por último el cuerpo, como
@@ -115,6 +123,17 @@ class Entrada {
       if (new RegExp(patron).test(valor)) return valor
       return this.v.error('string_pattern_mismatch', loc, `String should match pattern '${patron}'`)
     })
+  }
+
+  /** Una lista de ids de la consulta (`12,13`; vacía, ninguno), o `null` si falta. */
+  idsOpcionales(nombre: string): number[] | null {
+    return aIds(this.textoConPatron(nombre, LISTA_DE_IDS))
+  }
+
+  idsObligatorios(nombre: string): number[] {
+    const falta = this.enConsulta.get(nombre) === undefined
+    if (falta) return this.v.error('missing', ['query', nombre], 'Field required') as never
+    return this.idsOpcionales(nombre) as number[]
   }
 
   fechaObligatoria(nombre: string): string {
@@ -463,11 +482,25 @@ ruta('POST', '/entrenamientos/{entrenamiento_id}/terminar', (ctx, e) =>
     (id) => entrenamientos.terminarEntrenamiento(ctx, id),
   ),
 )
+ruta('GET', '/entrenamientos/{entrenamiento_id}/aviso-de-borrado', (ctx, e) =>
+  con(
+    e,
+    () => e.id('entrenamiento_id'),
+    (id) => entrenamientos.avisoDeBorrarEntrenamiento(ctx, id),
+  ),
+)
 ruta('DELETE', '/entrenamientos/{entrenamiento_id}', (ctx, e) =>
   con(
     e,
-    () => [e.id('entrenamiento_id'), e.booleano('si_vacia')] as const,
-    ([id, siVacia]) => entrenamientos.borrarEntrenamiento(ctx, id, siVacia),
+    () =>
+      [
+        e.id('entrenamiento_id'),
+        e.booleano('si_vacia'),
+        e.idsOpcionales('conocidas'),
+        e.booleano('deshacer_intercambio'),
+      ] as const,
+    ([id, siVacia, conocidas, deshacer]) =>
+      entrenamientos.borrarEntrenamiento(ctx, id, siVacia, conocidas, deshacer),
   ),
 )
 
@@ -493,8 +526,13 @@ ruta('PUT', '/entrenamientos/{entrenamiento_id}/series/{serie_id}', (ctx, e) =>
 ruta('DELETE', '/entrenamientos/{entrenamiento_id}/series', (ctx, e) =>
   con(
     e,
-    () => [e.id('entrenamiento_id'), e.enteroObligatorio('slot_id')] as const,
-    ([id, slotId]) => entrenamientos.borrarSeriesDelHueco(ctx, id, slotId),
+    () =>
+      [
+        e.id('entrenamiento_id'),
+        e.enteroObligatorio('slot_id'),
+        e.idsObligatorios('conocidas'),
+      ] as const,
+    ([id, slotId, conocidas]) => entrenamientos.borrarSeriesDelHueco(ctx, id, slotId, conocidas),
   ),
 )
 ruta('DELETE', '/entrenamientos/{entrenamiento_id}/series/{serie_id}', (ctx, e) =>

@@ -176,16 +176,19 @@ export function Formulario() {
       {/* En una hoja, como en el móvil, y no con la lista del navegador, que cambia en cada uno
           (decisión del autor, 12-12-2026). */}
       <div className="campo">
-        <span className="campo-etiqueta">Grupo muscular</span>
+        <span className="campo-etiqueta" id="grupo-etiqueta">
+          Grupo muscular
+        </span>
         <button
           type="button"
           className="campo-texto campo-desplegable"
-          aria-label="Grupo muscular"
+          // Con el valor: un lector de pantalla lee el rótulo y lo elegido.
+          aria-labelledby="grupo-etiqueta grupo-valor"
           aria-invalid={Boolean(falta.grupo)}
           disabled={guardando}
           onClick={() => setEligiendoGrupo(true)}
         >
-          <span className={nombreDelGrupo ? undefined : 'campo-desplegable-vacio'}>
+          <span id="grupo-valor" className={nombreDelGrupo ? undefined : 'campo-desplegable-vacio'}>
             {nombreDelGrupo ?? 'Elige uno'}
           </span>
           <Icono nombre="abajo" pequeno />

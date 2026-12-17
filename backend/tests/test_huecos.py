@@ -21,6 +21,7 @@ from app.models import RutinaSlot, Serie, SlotAlternativa
 from tests.ayudas import (
     ELEGIDO_YA_NO_EXISTE,
     alternativa,
+    borrar_del_hueco,
     crear_ejercicio,
     crear_rutina,
     cuantas_filas,
@@ -31,6 +32,7 @@ from tests.ayudas import (
     objetivo_de,
     ocultar_ejercicio,
     poner_orden,
+    serie_en,
 )
 
 # --- Ayudantes -----------------------------------------------------------
@@ -669,6 +671,41 @@ def test_intercambiar_no_toca_las_series(cliente, sesion_bd, ejercicios):
     sesion_bd.expire_all()
     guardadas = [sesion_bd.get(Serie, i) for i in series]
     assert [(s.slot_id, s.ejercicio_id) for s in guardadas] == [(slot, press), (slot, fondos)]
+
+
+def test_intercambiar_con_la_sesion_en_curso_deja_seguir_con_el_que_se_estaba_haciendo(
+    cliente, ejercicios
+):
+    """A mitad de la sesión, con una serie de Press, la rutina pasa a tener Fondos de
+    principal y Press de alternativa. Se puede seguir con Press; pasar a Fondos sigue
+    pidiendo borrar antes lo apuntado, aunque ahora sea el principal, y después vale.
+    """
+    rutina = crear_rutina(cliente)
+    press, fondos = ejercicios["Press"], ejercicios["Fondos"]
+    slot = hueco_creado(cliente, rutina, press, alternativas=[fondos])["id"]
+    sesion = entrenar(cliente, hoy(), rutina).json()["id"]
+
+    def apuntar(ejercicio, numero):
+        return serie_en(cliente, sesion, ejercicio, numero=numero, slot_id=slot)
+
+    assert apuntar(press, 1).status_code == 201
+    assert editar_hueco(cliente, rutina, slot, fondos, alternativas=[press]).status_code == 200
+
+    segunda = apuntar(press, 2)
+    de_fondos = apuntar(fondos, 3)
+
+    assert segunda.status_code == 201, segunda.text
+    assert de_fondos.status_code == 409
+    assert de_fondos.json()["detail"] == (
+        "Esta sesión ya tiene las 2 series de «Press» en ese ejercicio de la rutina, y en cada"
+        " uno se hace un solo ejercicio por sesión. Borra antes esas series para apuntar"
+        " «Fondos»."
+    )
+    borrar = borrar_del_hueco(cliente, sesion, slot)
+    assert borrar.status_code == 204, borrar.text
+    assert apuntar(fondos, 1).status_code == 201
+    series = cliente.get(f"/entrenamientos/{sesion}").json()["series"]
+    assert [s["ejercicio"]["id"] for s in series] == [fondos]
 
 
 def test_al_intercambiar_el_principal_viejo_ocupa_el_sitio_de_la_alternativa_que_sube(

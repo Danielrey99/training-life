@@ -9,6 +9,9 @@ llega igual vale aunque su ejercicio o su hueco ya no se pudieran elegir.
 Cambiar de ejercicio en la sesión en curso borra de una vez las series de ese hueco:
 `DELETE /entrenamientos/{id}/series?slot_id=N`.
 
+Los dos mandan en `conocidas` las series que enseñaba la pantalla: si se fuera a borrar
+otra (apuntada en otra pestaña), 409 y no se toca nada.
+
 El reloj está congelado en el miércoles 16 de septiembre de 2026 (`tests/semana.py`)
 y la rutina no está en ningún programa, así que las sesiones no cuentan ningún día
 (salvo las que lo piden al moverse muy lejos) y la fecha solo choca con el futuro o
@@ -23,12 +26,14 @@ from app.models import Serie
 from tests.ayudas import (
     SERIE_DEL_DIA_YA_NO_EXISTE,
     bajo_la_fecha,
+    borrar_del_hueco,
     crear_ejercicio,
     crear_hueco,
     crear_rutina,
     dejar_planificado,
     ejercicio_oculto,
     en_texto,
+    ids_de_series,
     ocultar_ejercicio,
     ocultar_hueco,
     poner_alternativas,
@@ -150,13 +155,17 @@ def foto(cliente, sesion_id) -> tuple:
     )
 
 
-def guardar(cliente, sesion_id, series, fecha=None, notas=None):
-    """El PUT de «H2 · Un día»; sin `fecha`, la que ya tiene."""
+def guardar(cliente, sesion_id, series, fecha=None, notas=None, conocidas=None):
+    """El PUT de «H2 · Un día»; sin `fecha`, la que ya tiene, y sin `conocidas`, las
+    series guardadas en este momento.
+    """
+    if conocidas is None:
+        conocidas = ids_de_series(cliente, sesion_id)
     if fecha is None:
         fecha = leer(cliente, sesion_id)["fecha"]
     return cliente.put(
         f"/entrenamientos/{sesion_id}",
-        json={"fecha": str(fecha), "notas": notas, "series": series},
+        json={"fecha": str(fecha), "notas": notas, "series": series, "conocidas": conocidas},
     )
 
 
@@ -695,11 +704,174 @@ def test_una_serie_cambiada_a_otro_ejercicio_oculto_da_404(cliente, push):
     assert foto(cliente, dia) == antes
 
 
+# --- Series añadidas en otro sitio ---------------------------------------------------
+#
+# El día abierto para editar en una pestaña y una serie apuntada en otra: el borrador no
+# la tiene, y como la guardada que no llega se borra, *Guardar* se la llevaba en
+# silencio. `conocidas` son las que tenía el día al empezar a editarlo.
+
+
+def aviso_de_series(donde, cuantas, resultado) -> dict:
+    """El `detail` del 409: con `campo`, la pantalla sabe que tiene que releer."""
+    sin_ver = "una serie que no salía" if cuantas == 1 else f"{cuantas} series que no salían"
+    return {
+        "mensaje": f"{donde} tiene {sin_ver} en esta pantalla, así que {resultado}",
+        "campo": "series",
+    }
+
+
+NO_SE_HA_GUARDADO = "no se ha guardado nada. Revisa las series y vuelve a guardar."
+NO_SE_HA_BORRADO = "no se ha borrado ninguna. Revisa las series y vuelve a intentarlo."
+
+
+def apuntar_en_otra_pestana(cliente, sesion_id, cuerpo) -> int:
+    respuesta = cliente.post(f"/entrenamientos/{sesion_id}/series", json=cuerpo)
+    assert respuesta.status_code == 201, respuesta.text
+    return respuesta.json()["id"]
+
+
+@pytest.mark.parametrize("cuantas", [1, 2])
+def test_guardar_con_una_serie_sin_ver_da_409_y_no_guarda_nada(cliente, push, cuantas):
+    """Ni la fecha, ni la nota, ni lo cambiado, lo quitado o lo nuevo del borrador.
+    Antes daba 200 y borraba la serie de la otra pestaña.
+    """
+    dia = dia_con(cliente, push)
+    primera, segunda, fondos = como_van(cliente, dia)
+    conocidas = [primera["id"], segunda["id"], fondos["id"]]
+    for numero in range(3, 3 + cuantas):
+        apuntar_en_otra_pestana(cliente, dia, serie(push["press"], push["a"], numero, 65))
+    antes = foto(cliente, dia)
+
+    respuesta = guardar(
+        cliente,
+        dia,
+        [primera, {**segunda, "peso": 70}, serie(push["press"], push["a"], 3, 50)],
+        fecha=LUNES_14,
+        notas="Hombro cargado",
+        conocidas=conocidas,
+    )
+
+    assert respuesta.status_code == 409, respuesta.text
+    assert respuesta.json()["detail"] == aviso_de_series("Este día", cuantas, NO_SE_HA_GUARDADO)
+    assert foto(cliente, dia) == antes
+
+
+def test_guardar_tras_conocer_la_serie_que_faltaba_vale(cliente, push):
+    """Lo que hace la pantalla tras el 409: relee, añade al borrador la que faltaba y
+    la da por conocida.
+    """
+    dia = dia_con(cliente, push)
+    borrador = como_van(cliente, dia)
+    borrador[0]["peso"] = "70.00"
+    conocidas = [s["id"] for s in borrador]
+    nueva = apuntar_en_otra_pestana(cliente, dia, serie(push["press"], push["a"], 3, 65))
+    assert guardar(cliente, dia, borrador, conocidas=conocidas).status_code == 409
+    [releida] = [s for s in como_van(cliente, dia) if s["id"] == nueva]
+
+    respuesta = guardar(cliente, dia, [*borrador, releida], conocidas=[*conocidas, nueva])
+
+    assert respuesta.status_code == 200, respuesta.text
+    assert {s["id"]: s["peso"] for s in como_van(cliente, dia)} == {
+        **{s["id"]: s["peso"] for s in borrador},
+        nueva: "65.00",
+    }
+
+
+def test_quitar_una_serie_conocida_la_borra(cliente, push):
+    """Solo hace falta conocer la que se borra: las que se quedan no corren peligro."""
+    dia = dia_con(cliente, push)
+    primera, segunda, fondos = como_van(cliente, dia)
+
+    respuesta = guardar(cliente, dia, [primera, segunda], conocidas=[fondos["id"]])
+
+    assert respuesta.status_code == 200, respuesta.text
+    assert como_van(cliente, dia) == [primera, segunda]
+
+
+@pytest.mark.parametrize("conocidas", [{}, {"conocidas": None}], ids=["sin el campo", "nulo"])
+def test_guardar_series_sin_decir_las_conocidas_da_422(cliente, push, conocidas):
+    """Con la lista vacía, que las borraría todas."""
+    dia = dia_con(cliente, push)
+    antes = foto(cliente, dia)
+
+    respuesta = cliente.put(
+        f"/entrenamientos/{dia}",
+        json={"fecha": LUNES_14.isoformat(), "notas": "Bien", "series": [], **conocidas},
+    )
+
+    assert respuesta.status_code == 422, respuesta.text
+    assert [e["msg"] for e in respuesta.json()["detail"]] == [
+        "Value error, Falta decir qué series tenía el día al empezar a editarlo."
+    ]
+    assert foto(cliente, dia) == antes
+
+
+def test_una_conocida_que_ya_no_existe_no_estorba(cliente, push):
+    """Borrada en la otra pestaña, o de otra sesión, que tampoco se toca."""
+    otra = dia_con(cliente, push, LUNES_14)
+    dia = dia_con(cliente, push)
+    primera, segunda, fondos = como_van(cliente, dia)
+    conocidas = [primera["id"], segunda["id"], fondos["id"], *ids_de_series(cliente, otra)]
+    borrada = cliente.delete(f"/entrenamientos/{dia}/series/{fondos['id']}")
+    assert borrada.status_code == 204
+    antes_otra = foto(cliente, otra)
+
+    respuesta = guardar(cliente, dia, [primera], conocidas=conocidas)
+
+    assert respuesta.status_code == 200, respuesta.text
+    assert como_van(cliente, dia) == [primera]
+    assert foto(cliente, otra) == antes_otra
+
+
+def test_la_serie_sin_ver_se_avisa_antes_que_una_serie_mala_y_despues_de_la_fecha(cliente, push):
+    """El borrador se hizo sobre una lista incompleta: primero se completa y después se
+    mira lo demás. La fecha no depende de las series.
+    """
+    otra = dia_con(cliente, push, LUNES_14)
+    dia = dia_con(cliente, push)
+    borrador = como_van(cliente, dia)
+    conocidas = [s["id"] for s in borrador]
+    apuntar_en_otra_pestana(cliente, dia, serie(push["press"], push["a"], 3, 65))
+    antes = foto(cliente, dia)
+    malas = {
+        "medidas": serie(push["press"], push["a"], 4, peso=-5),
+        "de otra sesión": como_van(cliente, otra)[0],
+        "mezcla": serie(push["inclinado"], push["a"], 4),
+    }
+
+    for cual, mala in malas.items():
+        respuesta = guardar(cliente, dia, [*borrador, mala], conocidas=conocidas)
+        assert respuesta.status_code == 409, cual
+        assert respuesta.json()["detail"] == aviso_de_series("Este día", 1, NO_SE_HA_GUARDADO), cual
+
+    con_fecha_mala = guardar(cliente, dia, borrador, fecha=JUEVES_17, conocidas=conocidas)
+    assert (con_fecha_mala.status_code, con_fecha_mala.json()["detail"]) == (
+        422,
+        bajo_la_fecha(todavia_no_ha_llegado(JUEVES_17)),
+    )
+    assert foto(cliente, dia) == antes
+
+
+def test_una_serie_corregida_en_otro_sitio_se_guarda_como_llega(cliente, push):
+    """Decidido: solo se protege lo que desaparecería sin haberse visto. Una serie que
+    sí se veía queda como la manda el último que guarda, aunque él no la tocara.
+    """
+    dia = dia_con(cliente, push)
+    borrador = como_van(cliente, dia)
+    primera = borrador[0]
+    corregida = cliente.put(
+        f"/entrenamientos/{dia}/series/{primera['id']}",
+        json=serie(push["press"], push["a"], 1, 100),
+    )
+    assert (corregida.status_code, corregida.json()["peso"]) == (200, "100.00")
+
+    respuesta = guardar(cliente, dia, borrador, conocidas=[s["id"] for s in borrador])
+
+    assert respuesta.status_code == 200, respuesta.text
+    assert como_van(cliente, dia) == borrador
+
+
 # --- Cambiar de ejercicio en la sesión: DELETE de las series de un hueco ----------
-
-
-def borrar_del_hueco(cliente, sesion_id, slot_id):
-    return cliente.delete(f"/entrenamientos/{sesion_id}/series", params={"slot_id": slot_id})
 
 
 def test_borrar_las_series_de_un_hueco_deja_las_de_los_demas(cliente, push):
@@ -747,7 +919,7 @@ def test_borrar_las_de_un_hueco_sin_decir_cual_da_422_y_no_borra_nada(cliente, p
     dia = dia_con(cliente, push)
     antes = foto(cliente, dia)
 
-    respuesta = cliente.delete(f"/entrenamientos/{dia}/series")
+    respuesta = cliente.delete(f"/entrenamientos/{dia}/series", params={"conocidas": ""})
 
     assert respuesta.status_code == 422
     assert [e["loc"] for e in respuesta.json()["detail"]] == [["query", "slot_id"]]
@@ -785,3 +957,47 @@ def test_borrar_las_unicas_series_deja_la_sesion_vacia_sin_borrarla(cliente, pus
     guardado = leer(cliente, dia)
     assert (guardado["fecha"], guardado["series"]) == (fecha.isoformat(), [])
     assert guardado["en_curso"] is (cuando == "hoy, en curso")
+
+
+@pytest.mark.parametrize("vistas, sin_ver", [(1, 1), (0, 2)], ids=["falta una", "no salía ninguna"])
+def test_borrar_las_de_un_hueco_con_una_sin_ver_da_409_y_no_borra_ninguna(
+    cliente, push, vistas, sin_ver
+):
+    dia = dia_con(cliente, push)
+    antes = foto(cliente, dia)
+    conocidas = ids_de_series(cliente, dia, push["a"])[:vistas]
+
+    respuesta = borrar_del_hueco(cliente, dia, push["a"], conocidas=conocidas)
+
+    assert respuesta.status_code == 409, respuesta.text
+    assert respuesta.json()["detail"] == aviso_de_series(
+        "Este ejercicio", sin_ver, NO_SE_HA_BORRADO
+    )
+    assert foto(cliente, dia) == antes
+
+
+def test_una_serie_sin_ver_de_otro_hueco_no_impide_borrar_las_de_este(cliente, push):
+    """No se va a borrar, así que no hay nada que proteger."""
+    dia = dia_con(cliente, push)
+    conocidas = ids_de_series(cliente, dia, push["a"])
+    apuntar_en_otra_pestana(cliente, dia, serie(push["fondos"], push["b"], 2, 10))
+    de_fondos = ids_de_series(cliente, dia, push["b"])
+
+    respuesta = borrar_del_hueco(cliente, dia, push["a"], conocidas=conocidas)
+
+    assert respuesta.status_code == 204, respuesta.text
+    assert len(de_fondos) == 2
+    assert ids_de_series(cliente, dia) == de_fondos
+
+
+def test_borrar_las_de_un_hueco_sin_decir_las_conocidas_da_422(cliente, push):
+    dia = dia_con(cliente, push)
+    antes = foto(cliente, dia)
+
+    respuesta = cliente.delete(f"/entrenamientos/{dia}/series", params={"slot_id": push["a"]})
+
+    assert respuesta.status_code == 422
+    assert [(e["loc"], e["msg"]) for e in respuesta.json()["detail"]] == [
+        (["query", "conocidas"], "Field required")
+    ]
+    assert foto(cliente, dia) == antes

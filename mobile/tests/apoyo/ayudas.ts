@@ -588,6 +588,82 @@ export function serie_en(
 }
 
 /**
+ * Los ids de las series guardadas en esa sesión (o solo en uno de sus huecos), como los
+ * enseñaría una pantalla recién cargada: es lo que se manda en `conocidas`.
+ */
+export function ids_de_series(
+  cliente: Cliente,
+  entrenamiento_id: number,
+  slot_id: number | null = null,
+): number[] {
+  const respuesta = cliente.get(`/entrenamientos/${entrenamiento_id}`)
+  esperar_estado(respuesta, 200)
+  return respuesta
+    .json()
+    .series.filter((s: any) => slot_id === null || s.slot_id === slot_id)
+    .map((s: any) => s.id)
+}
+
+/** Una lista de ids como va en la consulta: separados por comas; sin ninguno, vacío. */
+export function en_la_consulta(ids: readonly number[]): string {
+  return ids.join(',')
+}
+
+/**
+ * DELETE de la sesión; sin `conocidas`, con todas las series que tiene ahora. Con `deshacer`,
+ * deshaciendo también el *Intercambiar* con que se empezó.
+ */
+export function borrar_sesion(
+  cliente: Cliente,
+  entrenamiento_id: number,
+  conocidas: readonly number[] | null = null,
+  deshacer = false,
+): RespuestaDeTest {
+  const ids = conocidas ?? ids_de_series(cliente, entrenamiento_id)
+  const params: Record<string, string | boolean> = { conocidas: en_la_consulta(ids) }
+  if (deshacer) params.deshacer_intercambio = true
+  return cliente.delete(`/entrenamientos/${entrenamiento_id}`, { params })
+}
+
+/**
+ * El `intercambio` del aviso de borrado de la sesión: con qué día se cambió lo de hoy y qué
+ * tocaba, o `null` si no hubo o ya no se puede deshacer.
+ */
+export function intercambio_que_se_ofrece(cliente: Cliente, entrenamiento_id: number): any {
+  const respuesta = cliente.get(`/entrenamientos/${entrenamiento_id}/aviso-de-borrado`)
+  esperar_estado(respuesta, 200)
+  const aviso = respuesta.json()
+  afirmar(
+    Object.keys(aviso).join() === 'intercambio',
+    `El aviso trae otros campos: ${respuesta.text}`,
+  )
+  return aviso.intercambio
+}
+
+/** Los días cambiados a mano, en orden: `[fecha, rutina]`, sin rutina si es descanso. */
+export function dias_cambiados(cliente: Cliente): [string, string | null][] {
+  const respuesta = cliente.get('/plan/excepciones')
+  esperar_estado(respuesta, 200)
+  return respuesta.json().map((e: any) => [e.fecha, e.rutina && e.rutina.nombre])
+}
+
+/**
+ * DELETE de las series de la sesión en ese hueco; sin `conocidas`, con las que tiene ahora
+ * en él.
+ */
+export function borrar_del_hueco(
+  cliente: Cliente,
+  entrenamiento_id: number,
+  slot_id: number,
+  conocidas: readonly number[] | null = null,
+): RespuestaDeTest {
+  const ids = conocidas ?? ids_de_series(cliente, entrenamiento_id, slot_id)
+  return cliente.delete(`/entrenamientos/${entrenamiento_id}/series`, {
+    params: { slot_id, conocidas: en_la_consulta(ids) },
+  })
+}
+
+/**
  * Las sesiones del listado que dicen estar en curso (de hoy y sin terminar).
  *
  * El listado tuvo un filtro `?en_curso=true` que se quitó: FastAPI ignora un parámetro

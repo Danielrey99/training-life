@@ -100,6 +100,22 @@ export function cambiosDeSeries<S extends SerieComparable>(
 }
 
 /**
+ * De las series que se borrarían, las que quien borra no conocía: se añadieron en otro sitio
+ * después de cargar su pantalla. Una serie guardada no desaparece sin que la persona la haya
+ * visto.
+ */
+export function seriesSinVer(aBorrar: readonly number[], conocidas: readonly number[]): number[] {
+  const vistas = new Set(conocidas)
+  return aBorrar.filter((id) => !vistas.has(id))
+}
+
+/** El motivo del 409: «Este día tiene una serie que no salía en esta pantalla, así que…». */
+export function avisoDeSeriesSinVer(donde: string, cuantas: number, resultado: string): string {
+  const series = cuantas === 1 ? 'una serie que no salía' : `${cuantas} series que no salían`
+  return `${donde} tiene ${series} en esta pantalla, así que ${resultado}`
+}
+
+/**
  * Si en alguno de los huecos `tocados` quedan series de dos ejercicios, los dos primeros
  * que se encuentran; si no, null. `finales` son los [hueco, ejercicio] de todas las series
  * como quedarían.

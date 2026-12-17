@@ -43,6 +43,7 @@ import { RADIO, useColores, type Colores } from '../../tema'
 import { useAjustes } from '../../utiles/ajustes'
 import { colorDelDia, colorDeRutina, sinDia } from '../../utiles/colores'
 import { diaDeLaSemana, diaYMesConAnio, fechaLarga, sumarDias } from '../../utiles/fechas'
+import { useHoy } from '../../utiles/useHoy'
 import { cuantosEjercicios } from '../../utiles/textos'
 
 // Las semanas que se piden de una vez, y el máximo de días que admite la lógica por llamada
@@ -86,6 +87,7 @@ export function Planificar() {
   const [abierto, setAbierto] = useState<DiaSeguimiento | null>(null)
   const [confirmando, setConfirmando] = useState<Confirmacion | null>(null)
   const cargandoMas = useRef(false)
+  const hoyDelDispositivo = useHoy()
   const [cargando, setCargando] = useState(false)
   const ultimo = dias.length > 0 ? dias[dias.length - 1].fecha : null
 
@@ -112,7 +114,8 @@ export function Planificar() {
     return () => {
       vigente = false
     }
-  }, [lectura])
+    // Si cambia el día con la pantalla abierta, empieza en el nuevo.
+  }, [lectura, hoyDelDispositivo])
 
   /** Vuelve a leer todo lo cargado: un cambio puede mover lo que se hizo por adelantado. */
   const recargar = useCallback(async () => {

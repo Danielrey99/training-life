@@ -3,12 +3,29 @@
  * `CampoConPasos` de `web/src/paginas/sesion/FormularioDeSerie.tsx` y de `Pasos` de
  * `CampoDeDuracion.tsx`, que son el mismo control.
  */
-import type { ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useState, type ReactNode } from 'react'
+import { Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native'
 
 import { RADIO_PEQUENO, useColores } from '../tema'
 import { leerNumero, numeroLegible } from '../utiles/numeros'
 import { Icono } from './Icono'
+
+const LETRA = 17
+// Lo que ocupan una cifra y una coma en negrita, en veces el tamaño de la letra, con margen.
+const ANCHO_DE_CIFRA = 0.6
+const ANCHO_DE_COMA = 0.3
+
+/**
+ * El tamaño de letra con el que el número cabe entero: el normal, o menos si no cabe. En un
+ * teléfono estrecho «102,25» se leía «02,25», y un campo de texto no encoge la letra solo.
+ */
+function letraQueCabe(valor: string, ancho: number | null, escala: number): number {
+  if (!ancho) return LETRA
+  const comas = valor.length - valor.replace(/[.,]/g, '').length
+  const letras = (valor.length - comas) * ANCHO_DE_CIFRA + comas * ANCHO_DE_COMA
+  const ocupa = letras * LETRA * escala
+  return ocupa <= ancho ? LETRA : Math.max(10 / escala, (LETRA * ancho) / ocupa)
+}
 
 /** El recuadro con − / campo / +, sin rótulo. */
 export function Pasos({
@@ -28,6 +45,8 @@ export function Pasos({
   decimales?: boolean
 }) {
   const c = useColores()
+  const { fontScale } = useWindowDimensions()
+  const [ancho, setAncho] = useState<number | null>(null)
   const boton = (icono: 'menos' | 'mas', alPulsar: () => void, etiqueta: string) => (
     <Pressable
       accessibilityRole="button"
@@ -48,7 +67,8 @@ export function Pasos({
     <View style={[estilos.pasos, { backgroundColor: c.fondo, borderColor: c.borde }]}>
       {boton('menos', menos, `Menos ${nombre.toLowerCase()}`)}
       <TextInput
-        style={[estilos.campo, { color: c.texto }]}
+        style={[estilos.campo, { color: c.texto, fontSize: letraQueCabe(valor, ancho, fontScale) }]}
+        onLayout={(evento) => setAncho(evento.nativeEvent.layout.width)}
         value={valor}
         onChangeText={escribir}
         // El teclado de números del teléfono; con decimales, con su coma (`leerNumero`
@@ -136,7 +156,6 @@ const estilos = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     textAlign: 'center',
-    fontSize: 17,
     fontWeight: '600',
     padding: 0,
     fontVariant: ['tabular-nums'],

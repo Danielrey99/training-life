@@ -21,7 +21,14 @@ import { FalloAlCargar } from '../../componentes/FalloAlCargar'
 import { Icono } from '../../componentes/Icono'
 import { NotaDeSesion } from '../../componentes/NotaDeSesion'
 import { Ocultos } from '../../componentes/Ocultos'
-import type { Ejercicio, Entrenamiento, HuecoDeRutina, Rutina, Serie } from '../../logica/tipos'
+import type {
+  Ejercicio,
+  Entrenamiento,
+  HuecoDeRutina,
+  Intercambio,
+  Rutina,
+  Serie,
+} from '../../logica/tipos'
 import { api, ErrorDeApi } from '../../plataforma/api'
 import { useColores } from '../../tema'
 import { fechaCompleta, fechaTitulo, hoy } from '../../utiles/fechas'
@@ -29,7 +36,12 @@ import { ajustes, useAjustes } from '../../utiles/ajustes'
 import { serieLarga } from '../../utiles/medidas'
 import { arrancarDescanso, descanso, pararDescanso, useDescanso } from '../../utiles/temporizador'
 import { seriesObjetivoDe } from '../../utiles/textos'
-import { cuentaDeEjercicios, cuentaDeSeries, ejercicioInicial } from '../../reglasDePantalla/sesion'
+import {
+  cuentaDeEjercicios,
+  cuentaDeSeries,
+  cuerpoDeCancelar,
+  ejercicioInicial,
+} from '../../reglasDePantalla/sesion'
 import { BarraDescanso } from './BarraDescanso'
 import { BloqueDeHueco, type SerieAGuardar } from './BloqueDeHueco'
 
@@ -99,6 +111,10 @@ export function Sesion() {
   // queda en gris.
   const [editandoSerie, setEditandoSerie] = useState<number | null>(null)
   const [notaAbierta, setNotaAbierta] = useState(false)
+  // El aviso de que la sesión tenía series que aquí no se veían, y no se ha borrado nada.
+  const [haCambiado, setHaCambiado] = useState<string | null>(null)
+  // El intercambio que se puede deshacer al cancelar, leído al pulsar *Cancelar sesión*.
+  const [intercambio, setIntercambio] = useState<Intercambio | null>(null)
   const [verOcultos, setVerOcultos] = useState(false)
   const hayAbierta = editandoSerie !== null || notaAbierta
   const { activo: conTemporizador } = useAjustes().descanso
@@ -241,7 +257,9 @@ export function Sesion() {
       : await api.crearSerie(activa.id, cuerpo)
     // Una serie nueva de la sesión de hoy empieza el descanso hasta la siguiente; corregir
     // una ya guardada no.
-    if (!serieId && deHoy && ajustes().descanso.activo) arrancarDescanso(activa.id)
+    // El día se mira ahora y no al pintar: puede haber pasado la medianoche.
+    const sigueSiendoHoy = activa.en_curso && activa.fecha === hoy()
+    if (!serieId && sigueSiendoHoy && ajustes().descanso.activo) arrancarDescanso(activa.id)
     // Sobre el estado más reciente y no sobre `activa`: quien llama viene de un await.
     setSesion(
       (previa) =>
@@ -262,6 +280,74 @@ export function Sesion() {
     setABorrar(null)
   }
 
+  /**
+   * Borra algo de la sesión solo si tiene las series que se ven aquí. Si tiene otras (la misma
+   * sesión abierta en otro sitio), no se borra nada: las trae, lo dice y devuelve `false`. No
+   * repite la acción sola: primero la persona tiene que verlas.
+   */
+  async function borrarLoQueSeVe(accion: () => Promise<void>): Promise<boolean> {
+    try {
+      await accion()
+      return true
+    } catch (fallo) {
+      if (!(fallo instanceof ErrorDeApi) || fallo.estado !== 409) throw fallo
+      try {
+        const leida = await api.entrenamiento(activa.id)
+        const suRutina = await api.rutina(leida.rutina_id)
+        setSesion(leida)
+        setRutina(suRutina)
+        // Solo los huecos con series: en los demás, el elegido es lo que se iba a hacer.
+        setElegidos((previos) => {
+          const nuevos = { ...previos }
+          for (const hueco of suRutina.slots) {
+            if (leida.series.some((serie) => serie.slot_id === hueco.id)) {
+              nuevos[hueco.id] = ejercicioInicial(hueco, leida.series)
+            }
+          }
+          return nuevos
+        })
+      } catch {
+        // Sin poder leerlas, el motivo sale en el propio diálogo: no se ha borrado nada.
+        throw fallo
+      }
+      setConfirmando(null)
+      setACambiar(null)
+      setHaCambiado(fallo.message)
+      return false
+    }
+  }
+
+  const borrarLaSesion = (deshacerIntercambio = false) =>
+    borrarLoQueSeVe(() =>
+      api.borrarEntrenamiento(
+        activa.id,
+        activa.series.map((serie) => serie.id),
+        deshacerIntercambio,
+      ),
+    )
+
+  /** *Cancelar sesión*: pregunta, y si se empezó intercambiando, ofrece deshacerlo. */
+  async function pedirCancelar() {
+    let aviso: Intercambio | null = null
+    if (!deOtroDia) {
+      try {
+        aviso = (await api.avisoDeBorrarEntrenamiento(activa.id)).intercambio
+      } catch {
+        // Sin saberlo se pregunta como siempre: no es motivo para no dejar cancelar.
+      }
+    }
+    setIntercambio(aviso)
+    setConfirmando('cancelar')
+  }
+
+  /** Confirmado: se borra y se sale. */
+  async function cancelarLaSesion(deshacerIntercambio = false) {
+    if (!(await borrarLaSesion(deshacerIntercambio))) return
+    pararElDescanso()
+    setConfirmando(null)
+    alCancelar()
+  }
+
   function elegirEjercicio(hueco: HuecoDeRutina, ejercicio: Ejercicio) {
     setElegidos((previos) => ({ ...previos, [hueco.id]: ejercicio }))
   }
@@ -278,7 +364,8 @@ export function Sesion() {
    * no se ha borrado ninguna: el diálogo lo dice y todo sigue como estaba.
    */
   async function cambiarDeEjercicio(hueco: HuecoDeRutina, ejercicio: Ejercicio) {
-    await api.borrarSeriesDelHueco(activa.id, hueco.id)
+    const suyas = deHueco(hueco).map((serie) => serie.id)
+    if (!(await borrarLoQueSeVe(() => api.borrarSeriesDelHueco(activa.id, hueco.id, suyas)))) return
     setSesion(
       (previa) =>
         previa && { ...previa, series: previa.series.filter((s) => s.slot_id !== hueco.id) },
@@ -307,6 +394,7 @@ export function Sesion() {
         editandoId={editandoSerie}
         alEditar={setEditandoSerie}
         bloqueado={hayAbierta}
+        deOtroDia={deOtroDia}
         sesion={activa}
         guardar={(datos, serieId) => guardar(hueco.id, datos, serieId)}
         pedirBorrar={(serie, numero) => setABorrar({ serie, numero })}
@@ -396,7 +484,7 @@ export function Sesion() {
             <Boton
               texto="Cancelar sesión"
               variante="peligro"
-              alPulsar={() => setConfirmando('cancelar')}
+              alPulsar={() => void pedirCancelar()}
               desactivado={hayAbierta}
             />
           </View>
@@ -405,6 +493,15 @@ export function Sesion() {
 
       {/* Fuera de lo que se desplaza: se queda fija encima de las pestañas. */}
       {conBarra && <BarraDescanso descanso={enMarcha} />}
+
+      {haCambiado && (
+        <Dialogo
+          titulo="La sesión ha cambiado"
+          cuerpo={haCambiado}
+          soloAviso="Entendido"
+          alCancelar={() => setHaCambiado(null)}
+        />
+      )}
 
       {aBorrar && (
         <Dialogo
@@ -454,7 +551,7 @@ export function Sesion() {
             texto: 'Borrar',
             peligro: true,
             alElegir: async () => {
-              await api.borrarEntrenamiento(activa.id)
+              if (!(await borrarLaSesion())) return
               pararElDescanso()
               setConfirmando(null)
               alCancelar()
@@ -474,7 +571,9 @@ export function Sesion() {
           cuerpo="No has apuntado ninguna serie, así que la sesión se cancelará, como si no la hubieras empezado."
           confirmar="Terminar"
           alConfirmar={async () => {
-            await api.borrarEntrenamiento(activa.id)
+            // Solo si de verdad sigue vacía: con la misma sesión abierta en dos sitios, esta
+            // pantalla puede no haberse enterado de las series del otro.
+            if (!(await borrarLoQueSeVe(() => api.borrarSesionVacia(activa.id)))) return
             pararElDescanso()
             setConfirmando(null)
             alCancelar()
@@ -501,25 +600,23 @@ export function Sesion() {
       {confirmando === 'cancelar' && (
         <Dialogo
           titulo="¿Cancelar la sesión?"
-          cuerpo={
-            activa.series.length === 0
-              ? 'Se borrará la sesión, como si no la hubieras empezado.'
-              : `${
-                  activa.series.length === 1
-                    ? 'Se borrará la serie'
-                    : `Se borrarán las ${activa.series.length} series`
-                } que llevas, como si no la hubieras empezado.`
+          cuerpo={cuerpoDeCancelar(activa.series.length, rutina.nombre, intercambio)}
+          confirmar={
+            intercambio ? `Cancelar y volver a ${intercambio.tocaba.nombre}` : 'Cancelar sesión'
           }
-          confirmar="Cancelar sesión"
           // No «Cancelar»: junto a «Cancelar sesión» no se sabría cuál cancela qué.
           cancelar="Seguir"
           peligro
-          alConfirmar={async () => {
-            await api.borrarEntrenamiento(activa.id)
-            pararElDescanso()
-            setConfirmando(null)
-            alCancelar()
-          }}
+          alConfirmar={() => cancelarLaSesion(intercambio !== null)}
+          otra={
+            intercambio
+              ? {
+                  texto: `Cancelar y dejar ${rutina.nombre}`,
+                  peligro: true,
+                  alElegir: () => cancelarLaSesion(),
+                }
+              : undefined
+          }
           alCancelar={() => setConfirmando(null)}
         />
       )}

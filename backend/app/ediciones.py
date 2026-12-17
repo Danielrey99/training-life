@@ -10,7 +10,7 @@ Python puro, sin FastAPI ni SQLAlchemy, como `medidas.py`: el móvil las porta t
 cada operación en una transacción de SQLite.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import date
 from typing import Any
 
@@ -83,6 +83,22 @@ def cambios_de_series(
         elif any(serie[campo] != guardadas[id_][campo] for campo in CAMPOS_DE_SERIE):
             a_cambiar.append(serie)
     return a_borrar, a_cambiar, a_crear, ajenas
+
+
+def series_sin_ver(a_borrar: Sequence[int], conocidas: Collection[int]) -> list[int]:
+    """De las series que se borrarían, las que quien borra no conocía: se añadieron en otro
+    sitio (la misma sesión abierta en dos pestañas) después de cargar su pantalla. Una serie
+    guardada no desaparece sin que la persona la haya visto.
+    """
+    return [id_ for id_ in a_borrar if id_ not in conocidas]
+
+
+def aviso_de_series_sin_ver(donde: str, cuantas: int, resultado: str) -> str:
+    """El motivo del 409: «Este día tiene una serie que no salía en esta pantalla, así que
+    no se ha guardado nada. Revisa las series y vuelve a guardar.»
+    """
+    series = "una serie que no salía" if cuantas == 1 else f"{cuantas} series que no salían"
+    return f"{donde} tiene {series} en esta pantalla, así que {resultado}"
 
 
 def mezcla_en_hueco(

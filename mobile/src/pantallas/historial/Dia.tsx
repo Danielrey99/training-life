@@ -21,9 +21,11 @@ import { Icono } from '../../componentes/Icono'
 import { NotaDeSesion } from '../../componentes/NotaDeSesion'
 import type { Ejercicio, Entrenamiento, Rutina, Serie, SesionHistorial } from '../../logica/tipos'
 import { api, esDelCampo, textoDelFallo } from '../../plataforma/api'
+import { juntarSeries } from '../../reglasDePantalla/dia'
 import { mejora, volumenDe } from '../../reglasDePantalla/mejora'
 import { RADIO, RADIO_PEQUENO, useColores, type Colores } from '../../tema'
 import { fechaCompleta, fechaEnFrase, fechaLarga, hoy, sumarDias } from '../../utiles/fechas'
+import { useSinGuardar } from '../../utiles/sinGuardar'
 import { kilos, kilosCorporales, serieLarga } from '../../utiles/medidas'
 import { conMiles, enUnidad, unidad } from '../../utiles/numeros'
 import { seriesObjetivoDe } from '../../utiles/textos'
@@ -112,6 +114,11 @@ export function Dia() {
   const [eligiendoFecha, setEligiendoFecha] = useState(false)
   const [notasNuevas, setNotasNuevas] = useState<string | null>(null)
   const [seriesNuevas, setSeriesNuevas] = useState<Serie[]>([])
+  // Los ids que tenía el día al empezar a editar: se mandan al guardar, y si tiene otra serie
+  // (añadida en otro sitio) la API no borra nada. No los de `sesion`, que se puede releer
+  // mientras se edita.
+  const [conocidas, setConocidas] = useState<number[]>([])
+  const [haCambiado, setHaCambiado] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
   const [aBorrar, setABorrar] = useState<{ serie: Serie; numero: number } | null>(null)
   // Elegir otro ejercicio en un hueco que ya tiene series: se pregunta, porque cambiar quita
@@ -138,6 +145,7 @@ export function Dia() {
       seriesNuevas !== sesion.series ||
       Object.keys(ejerciciosNuevos).length > 0 ||
       abierta !== null)
+  useSinGuardar(hayCambios)
   // Solo mientras se ve: con la progresión de un ejercicio abierta encima, el atrás es suyo.
   useFocusEffect(
     useCallback(() => {
@@ -156,7 +164,17 @@ export function Dia() {
   const [version, setVersion] = useState(0)
   const recargar = () => setVersion((actual) => actual + 1)
 
+  // Al volver a esta pantalla se lee de nuevo: se queda montada debajo, y lo que se abre encima
+  // puede haber cambiado este mismo día (abierto otra vez desde la progresión).
+  useFocusEffect(
+    useCallback(() => {
+      setVersion((n) => n + 1)
+    }, []),
+  )
+
   useEffect(() => {
+    // La primera lectura la pide `useFocusEffect` al montarse; sin esto se leería dos veces.
+    if (version === 0) return
     let vigente = true
     async function cargar() {
       try {
@@ -263,6 +281,7 @@ export function Dia() {
     setFechaNueva(dia.fecha)
     setNotasNuevas(dia.notas)
     setSeriesNuevas(dia.series)
+    setConocidas(dia.series.map((serie) => serie.id))
     setEjerciciosNuevos({})
     setFalloFecha(null)
     setFalloGuardar(null)
@@ -278,6 +297,29 @@ export function Dia() {
   }
 
   /**
+   * Si el fallo es que el día tiene series que aquí no se veían, las trae al borrador sin
+   * perder lo que se estaba editando, lo dice y devuelve `true`. Nunca repite la acción sola:
+   * primero la persona tiene que verlas.
+   */
+  async function traerLasQueFaltan(fallo: unknown): Promise<boolean> {
+    if (!esDelCampo(fallo, 'series')) return false
+    let leida: Entrenamiento
+    try {
+      leida = await api.entrenamiento(dia.id)
+    } catch {
+      // Sin poder leerlas, vale el aviso tal cual: no se ha borrado nada.
+      return false
+    }
+    setSeriesNuevas((previas) => juntarSeries(previas, conocidas, leida.series))
+    setConocidas(leida.series.map((serie) => serie.id))
+    setGuardandoVacio(false)
+    setBorrandoDia(false)
+    setHaCambiado(fallo.message)
+    recargar()
+    return true
+  }
+
+  /**
    * *Guardar*: envía el borrador entero de golpe, y la lógica lo guarda todo o nada. Si algo
    * no vale, el modo editar sigue abierto, y el aviso va bajo la fecha si es de ella.
    */
@@ -290,6 +332,7 @@ export function Dia() {
       await api.actualizarEntrenamiento(dia.id, {
         fecha: fechaFinal,
         notas: notasNuevas,
+        conocidas,
         series: seriesNuevas.map((serie) => ({
           // Las nuevas llevan un id negativo en el borrador.
           id: serie.id > 0 ? serie.id : null,
@@ -305,6 +348,10 @@ export function Dia() {
         })),
       })
     } catch (fallo) {
+      if (await traerLasQueFaltan(fallo)) {
+        setGuardando(false)
+        return
+      }
       if (esDelCampo(fallo, 'fecha')) setFalloFecha(fallo.message)
       else setFalloGuardar(textoDelFallo(fallo))
       setGuardando(false)
@@ -396,8 +443,13 @@ export function Dia() {
     </Pressable>
   )
 
-  async function borrarYSalir() {
-    await api.borrarEntrenamiento(dia.id)
+  async function borrarYSalir(ids: number[]) {
+    try {
+      await api.borrarEntrenamiento(dia.id, ids)
+    } catch (fallo) {
+      if (await traerLasQueFaltan(fallo)) return
+      throw fallo
+    }
     // Si era la sesión de hoy con un descanso en marcha, ya no tiene sesión.
     if (descanso()?.sesionId === dia.id) pararDescanso()
     // Al mes de ese día, como la web: volver atrás podría llevar a la progresión o a otro mes.
@@ -475,7 +527,8 @@ export function Dia() {
           {/* Siempre tres cifras (decisión del autor): un día sin ejercicios de peso y
               repeticiones tiene volumen 0, sin comparación. */}
           <View style={e.cifra}>
-            <Text style={e.cifraValor}>
+            {/* Con la letra grande de Android, la unidad bajaba a otra línea. */}
+            <Text style={e.cifraValor} maxFontSizeMultiplier={1}>
               {conMiles(volumen)}
               <Text style={e.cifraPequena}> {unidad()}</Text>
             </Text>
@@ -599,6 +652,15 @@ export function Dia() {
         />
       )}
 
+      {haCambiado && (
+        <Dialogo
+          titulo="El día ha cambiado"
+          cuerpo={haCambiado}
+          soloAviso="Entendido"
+          alCancelar={() => setHaCambiado(null)}
+        />
+      )}
+
       {descartando && (
         <Dialogo
           titulo="¿Descartar los cambios?"
@@ -656,7 +718,7 @@ export function Dia() {
           }
           confirmar="Borrar"
           peligro
-          alConfirmar={borrarYSalir}
+          alConfirmar={() => borrarYSalir(dia.series.map((serie) => serie.id))}
           alCancelar={() => setBorrandoDia(false)}
         />
       )}
@@ -667,7 +729,7 @@ export function Dia() {
           cuerpo={`No queda ninguna serie, así que al guardar se borrará la sesión entera${queda}.`}
           confirmar="Borrar"
           peligro
-          alConfirmar={borrarYSalir}
+          alConfirmar={() => borrarYSalir(conocidas)}
           alCancelar={() => setGuardandoVacio(false)}
         />
       )}
@@ -719,7 +781,13 @@ function useEstilos(c: Colores) {
       paddingVertical: 12,
       paddingHorizontal: 8,
     },
-    cifraValor: { fontSize: 24, fontWeight: '700', lineHeight: 29, color: c.texto },
+    cifraValor: {
+      fontSize: 24,
+      fontWeight: '700',
+      lineHeight: 29,
+      color: c.texto,
+      textAlign: 'center',
+    },
     cifraPequena: { fontSize: 14, fontWeight: '500', color: c.textoTenue },
     cifraTexto: { fontSize: 12.5, color: c.textoTenue, textAlign: 'center' },
     cifraCambio: { marginTop: 2 },

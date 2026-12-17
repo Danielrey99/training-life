@@ -477,6 +477,62 @@ def serie_en(cliente, entrenamiento_id, ejercicio_id, **campos):
     return cliente.post(f"/entrenamientos/{entrenamiento_id}/series", json=cuerpo)
 
 
+def ids_de_series(cliente, entrenamiento_id, slot_id=None) -> list[int]:
+    """Los ids de las series guardadas en esa sesión (o solo en uno de sus huecos), como
+    los enseñaría una pantalla recién cargada: es lo que se manda en `conocidas`.
+    """
+    respuesta = cliente.get(f"/entrenamientos/{entrenamiento_id}")
+    assert respuesta.status_code == 200, respuesta.text
+    return [s["id"] for s in respuesta.json()["series"] if slot_id in (None, s["slot_id"])]
+
+
+def en_la_consulta(ids) -> str:
+    """Una lista de ids como va en la consulta: separados por comas; sin ninguno, vacío."""
+    return ",".join(str(id_) for id_ in ids)
+
+
+def borrar_sesion(cliente, entrenamiento_id, conocidas=None, deshacer=False):
+    """DELETE de la sesión; sin `conocidas`, con todas las series que tiene ahora. Con
+    `deshacer`, deshaciendo también el *Intercambiar* con que se empezó.
+    """
+    if conocidas is None:
+        conocidas = ids_de_series(cliente, entrenamiento_id)
+    params = {"conocidas": en_la_consulta(conocidas)}
+    if deshacer:
+        params["deshacer_intercambio"] = True
+    return cliente.delete(f"/entrenamientos/{entrenamiento_id}", params=params)
+
+
+def intercambio_que_se_ofrece(cliente, entrenamiento_id) -> dict | None:
+    """El `intercambio` del aviso de borrado de la sesión: con qué día se cambió lo de hoy
+    y qué tocaba, o `None` si no hubo o ya no se puede deshacer.
+    """
+    respuesta = cliente.get(f"/entrenamientos/{entrenamiento_id}/aviso-de-borrado")
+    assert respuesta.status_code == 200, respuesta.text
+    aviso = respuesta.json()
+    assert set(aviso) == {"intercambio"}
+    return aviso["intercambio"]
+
+
+def dias_cambiados(cliente) -> list[tuple[str, str | None]]:
+    """Los días cambiados a mano, en orden: `(fecha, rutina)`, sin rutina si es descanso."""
+    respuesta = cliente.get("/plan/excepciones")
+    assert respuesta.status_code == 200, respuesta.text
+    return [(e["fecha"], e["rutina"] and e["rutina"]["nombre"]) for e in respuesta.json()]
+
+
+def borrar_del_hueco(cliente, entrenamiento_id, slot_id, conocidas=None):
+    """DELETE de las series de la sesión en ese hueco; sin `conocidas`, con las que tiene
+    ahora en él.
+    """
+    if conocidas is None:
+        conocidas = ids_de_series(cliente, entrenamiento_id, slot_id)
+    return cliente.delete(
+        f"/entrenamientos/{entrenamiento_id}/series",
+        params={"slot_id": slot_id, "conocidas": en_la_consulta(conocidas)},
+    )
+
+
 def sesiones_en_curso(cliente) -> list[dict]:
     """Las sesiones del listado que dicen estar en curso (de hoy y sin terminar).
 

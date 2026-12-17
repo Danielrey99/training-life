@@ -347,6 +347,8 @@ export function Ejercicio() {
           type="button"
           className="boton-icono"
           aria-label="Volver"
+          // Guardando, ya se vuelve al acabar: otra pulsación saldría dos pantallas atrás.
+          disabled={guardando}
           onClick={() => volver(padre)}
         >
           <Icono nombre="volver" />
@@ -538,7 +540,12 @@ export function Ejercicio() {
           </button>
         )}
         {(origen.tipo === 'nuevo' || (origen.tipo === 'borrador' && origen.indice === null)) && (
-          <button type="button" className="boton boton-texto" onClick={() => volver(padre)}>
+          <button
+            type="button"
+            className="boton boton-texto"
+            disabled={guardando}
+            onClick={() => volver(padre)}
+          >
             Cancelar
           </button>
         )}

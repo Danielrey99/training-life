@@ -8,6 +8,7 @@
 import type { Serie, SesionHistorial, TipoRegistro } from '../../src/logica/tipos'
 import { mejora, volumenDe } from '../../src/reglasDePantalla/mejora'
 import { cambiarAjustes } from '../../src/utiles/ajustes'
+import { aKilos, aMetros } from '../../src/utiles/numeros'
 
 jest.mock('react-native', () => jest.requireActual('../apoyo/reactNative').falso)
 
@@ -362,6 +363,55 @@ describe('peso corporal', () => {
     )
     // 5 kg = 11,0231 lb → «11» con un decimal como mucho.
     expect(resultado?.insignias).toEqual([{ texto: '+11 lb', clase: 'mejor' }])
+  })
+})
+
+// Quien pasa de kg a lb (o de km a millas) apunta lo mismo de siempre, pero en la base queda unas
+// centésimas distinto. Lo que no se ve en el número no puede decidir si mejoró, como en el 1RM.
+describe('lo mismo apuntado en otra unidad', () => {
+  // 10 kg se leen «22 lb», y 22 lb se guardan como 9,98 kg.
+  const antes = '10.00'
+  const hoy = () => aKilos(22).toFixed(2)
+  const IGUAL = { texto: 'igual', clase: 'igual' }
+
+  beforeEach(() => cambiarAjustes({ unidad: 'lb', distancia: 'mi' }))
+
+  test('el_mismo_peso_en_libras_no_saca_una_insignia_de_0_lb', () => {
+    const resultado = comparar(
+      'peso_reps',
+      [{ peso: hoy(), repeticiones: 8 }],
+      [{ peso: antes, repeticiones: 8 }],
+    )
+    expect(resultado?.insignias[0]).toEqual(IGUAL)
+  })
+
+  test('con_el_mismo_lastre_en_libras_deciden_las_repeticiones', () => {
+    const resultado = comparar(
+      'corporal',
+      [{ peso: hoy(), repeticiones: 9 }],
+      [{ peso: antes, repeticiones: 8 }],
+    )
+    expect(resultado).toEqual({ clase: 'mejor', insignias: [{ texto: '+1 rep', clase: 'mejor' }] })
+  })
+
+  test('con_el_mismo_peso_en_libras_decide_la_duracion', () => {
+    const resultado = comparar(
+      'tiempo',
+      [{ peso: hoy(), duracion_s: 45 }],
+      [{ peso: antes, duracion_s: 30 }],
+    )
+    expect(resultado).toEqual({ clase: 'mejor', insignias: [{ texto: '+15 s', clase: 'mejor' }] })
+  })
+
+  test('con_la_misma_distancia_en_millas_decide_el_ritmo', () => {
+    // 5 km se leen «3,11 mi», y 3,11 mi se guardan como 5005 m.
+    const resultado = comparar(
+      'cardio',
+      [{ distancia_m: aMetros(3.11), duracion_s: 1700 }],
+      [{ distancia_m: 5000, duracion_s: 1600 }],
+    )
+    expect(resultado?.insignias[0]).toEqual({ texto: '3,11 mi (igual)', clase: 'igual' })
+    expect(resultado?.clase).toBe('peor')
   })
 })
 

@@ -117,6 +117,11 @@ function objetivoDe(hueco: HuecoDeRutina, ejercicioId: number | undefined): Obje
   return hueco.alternativas.find((otra) => otra.ejercicio.id === ejercicioId) ?? null
 }
 
+/** Si ese ejercicio es el principal o una alternativa del hueco (se pudo quitar tras hacerlo). */
+export function esDelHueco(hueco: HuecoDeRutina, ejercicioId: number): boolean {
+  return objetivoDe(hueco, ejercicioId) !== null
+}
+
 /** "3 × 8-12" del ejercicio que se hace en el hueco; nulo si ya no es uno de los suyos. */
 export function objetivoDelEjercicio(hueco: HuecoDeRutina, ejercicioId: number | undefined) {
   const suyo = objetivoDe(hueco, ejercicioId)

@@ -10,7 +10,7 @@ movido, sin hacer) y la pantalla de hoy, así que vive aparte y no en un router.
 """
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal
 
 from fastapi import HTTPException, status
@@ -748,7 +748,7 @@ def al_restablecer(db: Session, desde: date, hasta: date) -> AvisoDeRestablecer:
     )
 
 
-def intercambiar(db: Session, fecha_a: date, fecha_b: date) -> None:
+def intercambiar(db: Session, fecha_a: date, fecha_b: date, cuando: datetime) -> None:
     """Lo que toca un día pasa al otro y al revés, sin confirmar la transacción: la
     confirma quien llama, junto con lo que venga detrás (crear la sesión de hoy), para
     que un fallo entre medias no deje un día cambiado y el otro no.
@@ -756,12 +756,81 @@ def intercambiar(db: Session, fecha_a: date, fecha_b: date) -> None:
     Una rutina que ese día contaba como descanso (porque está oculta) se intercambia
     como descanso: lo oculto no se vuelve a planificar. Lo hecho por adelantado se
     reubica como al planificar.
+
+    `cuando` es el `created_at` de la sesión que se empieza: los dos días quedan marcados
+    con él para poder deshacerlo al cancelarla (ver `dias_intercambiados`).
     """
     [dia_a] = dias_del_plan(db, fecha_a, fecha_a)
     [dia_b] = dias_del_plan(db, fecha_b, fecha_b)
     rutina_a = None if dia_a.descanso else dia_a.rutina.id
     rutina_b = None if dia_b.descanso else dia_b.rutina.id
     contaban = coberturas_en_juego(db)
-    poner_excepcion(db, fecha_a, rutina_b)
-    poner_excepcion(db, fecha_b, rutina_a)
+    poner_excepcion(db, fecha_a, rutina_b, cuando)
+    poner_excepcion(db, fecha_b, rutina_a, cuando)
+    reubicar_coberturas(db, contaban)
+
+
+def dias_intercambiados(
+    db: Session, sesion: Entrenamiento
+) -> tuple[ExcepcionDelPlan, ExcepcionDelPlan] | None:
+    """Los dos días que cambió el *Intercambiar* con que se empezó la sesión (el de hoy y
+    el otro), si todavía se puede deshacer; si no hubo o ya no se puede, `None`.
+
+    La marca es el instante: `intercambiar` deja en los dos días el `created_at` de la
+    sesión como `updated_at`. Cualquier cambio posterior de uno lo quita, y dos días
+    cambiados a mano en Planificar no lo llevan. No se deduce comparando con el programa
+    porque se desharía algo planificado a propósito.
+
+    No se puede si la sesión ya no está en curso, si alguno de los dos quedaría en
+    descanso o con una rutina oculta, si el programa ya no dice lo que decía, o si otra
+    sesión cuenta el otro día.
+    """
+    if not sesion.en_curso or sesion.cubre_fecha != sesion.fecha:
+        return None
+    desde, hasta = _hoy_al_domingo()
+    marcadas = db.scalars(
+        select(ExcepcionDelPlan).where(
+            ExcepcionDelPlan.fecha >= desde,
+            ExcepcionDelPlan.fecha <= hasta,
+            ExcepcionDelPlan.updated_at == sesion.created_at,
+        )
+    ).all()
+    de_hoy = next((e for e in marcadas if e.fecha == sesion.fecha), None)
+    if len(marcadas) != 2 or de_hoy is None:
+        return None
+    de_otro = next(e for e in marcadas if e is not de_hoy)
+    if any(e.rutina is None or e.rutina.oculto_desde is not None for e in marcadas):
+        return None
+    programa = {dia.fecha: dia for dia in resolver_dias(db, desde, hasta, con_excepciones=False)}
+    for dia, otro in ((de_hoy, de_otro), (de_otro, de_hoy)):
+        del_programa = programa[dia.fecha]
+        if dia.created_at == sesion.created_at and (
+            del_programa.descanso or del_programa.rutina.id != otro.rutina_id
+        ):
+            return None
+    cuenta_el_otro = select(Entrenamiento.id).where(
+        Entrenamiento.cubre_fecha == de_otro.fecha, ~cancelada_sql()
+    )
+    if db.scalar(cuenta_el_otro.limit(1)) is not None:
+        return None
+    return de_hoy, de_otro
+
+
+def deshacer_intercambio(
+    db: Session, empezada: datetime, de_hoy: ExcepcionDelPlan, de_otro: ExcepcionDelPlan
+) -> None:
+    """Deja los dos días de `dias_intercambiados` como estaban, sin confirmar la
+    transacción. `empezada` es el `created_at` de la sesión, que ya tiene que estar
+    borrada: si no, saldría como una que se queda sin su día.
+
+    Un día que no estaba cambiado antes del intercambio vuelve al programa; uno que ya lo
+    estaba recupera su rutina, que ahora tiene el otro día.
+    """
+    contaban = coberturas_en_juego(db)
+    antes = ((de_hoy, de_otro.rutina_id), (de_otro, de_hoy.rutina_id))
+    for dia, rutina_id in antes:
+        if dia.created_at == empezada:
+            db.delete(dia)
+        else:
+            dia.rutina_id = rutina_id
     reubicar_coberturas(db, contaban)

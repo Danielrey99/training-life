@@ -19,6 +19,7 @@ import {
   validarRango,
   validarRangoDelPlan,
   type DiaPlan,
+  type FilaExcepcion,
 } from './plan'
 import { porIds, type FilaRutina } from './salidas'
 
@@ -667,14 +668,100 @@ export function alRestablecer(ctx: Contexto, desde: string, hasta: string): Avis
 /**
  * Lo que toca un día pasa al otro y al revés. Una rutina que ese día contaba como descanso
  * (porque está oculta) se intercambia como descanso. Lo hecho por adelantado se reubica.
+ * `cuando` es el `created_at` de la sesión que se empieza: los dos días quedan marcados con él
+ * para poder deshacerlo al cancelarla (ver `diasIntercambiados`).
  */
-export function intercambiar(ctx: Contexto, fechaA: string, fechaB: string): void {
+export function intercambiar(ctx: Contexto, fechaA: string, fechaB: string, cuando: string): void {
   const [diaA] = diasDelPlan(ctx, fechaA, fechaA)
   const [diaB] = diasDelPlan(ctx, fechaB, fechaB)
   const rutinaA = diaA.descanso ? null : diaA.rutina!.id
   const rutinaB = diaB.descanso ? null : diaB.rutina!.id
   const contaban = coberturasEnJuego(ctx)
-  ponerExcepcion(ctx, fechaA, rutinaB)
-  ponerExcepcion(ctx, fechaB, rutinaA)
+  ponerExcepcion(ctx, fechaA, rutinaB, cuando)
+  ponerExcepcion(ctx, fechaB, rutinaA, cuando)
+  reubicarCoberturas(ctx, contaban)
+}
+
+/**
+ * Los dos días que cambió el *Intercambiar* con que se empezó la sesión (el de hoy y el otro),
+ * si todavía se puede deshacer; si no hubo o ya no se puede, `null`.
+ *
+ * La marca es el instante: `intercambiar` deja en los dos días el `created_at` de la sesión
+ * como `updated_at`. Cualquier cambio posterior de uno lo quita, y dos días cambiados a mano en
+ * Planificar no lo llevan.
+ *
+ * No se puede si la sesión ya no está en curso, si alguno de los dos quedaría en descanso o con
+ * una rutina oculta, si el programa ya no dice lo que decía, o si otra sesión cuenta el otro día.
+ */
+export function diasIntercambiados(
+  ctx: Contexto,
+  sesion: FilaEntrenamiento,
+): { deHoy: FilaExcepcion; deOtro: FilaExcepcion; tocaba: FilaRutina } | null {
+  if (!enCurso(ctx, sesion) || sesion.cubre_fecha !== sesion.fecha) return null
+  const [desde, hasta] = hoyAlDomingo(ctx)
+  const marcadas = ctx.bd.todas<FilaExcepcion>(
+    'SELECT * FROM excepciones_del_plan WHERE fecha >= ? AND fecha <= ? AND updated_at = ?',
+    desde,
+    hasta,
+    sesion.created_at,
+  )
+  const deHoy = marcadas.find((e) => e.fecha === sesion.fecha)
+  if (marcadas.length !== 2 || deHoy === undefined) return null
+  const deOtro = marcadas.find((e) => e !== deHoy)!
+  const rutinas = porIds<FilaRutina>(
+    ctx.bd,
+    'rutinas',
+    marcadas.map((e) => e.rutina_id).filter((id): id is number => id !== null),
+  )
+  const aLaVista = (e: FilaExcepcion) =>
+    e.rutina_id !== null && rutinas.get(e.rutina_id)!.oculto_desde === null
+  if (!marcadas.every(aLaVista)) return null
+  const programa = new Map(resolverDias(ctx, desde, hasta, false).map((d) => [d.fecha, d]))
+  for (const [dia, otro] of [
+    [deHoy, deOtro],
+    [deOtro, deHoy],
+  ]) {
+    const delPrograma = programa.get(dia.fecha)!
+    if (
+      dia.created_at === sesion.created_at &&
+      (delPrograma.descanso || delPrograma.rutina!.id !== otro.rutina_id)
+    ) {
+      return null
+    }
+  }
+  const cancelada = canceladaSql(ctx)
+  const cuentaElOtro = ctx.bd.una(
+    `SELECT 1 FROM entrenamientos WHERE cubre_fecha = ? AND NOT (${cancelada.sql}) LIMIT 1`,
+    deOtro.fecha,
+    ...cancelada.params,
+  )
+  if (cuentaElOtro !== undefined) return null
+  return { deHoy, deOtro, tocaba: rutinas.get(deOtro.rutina_id!)! }
+}
+
+/**
+ * Deja los dos días de `diasIntercambiados` como estaban. `empezada` es el `created_at` de la
+ * sesión, que ya tiene que estar borrada: si no, saldría como una que se queda sin su día.
+ *
+ * Un día que no estaba cambiado antes del intercambio vuelve al programa; uno que ya lo estaba
+ * recupera su rutina, que ahora tiene el otro día.
+ */
+export function deshacerIntercambio(
+  ctx: Contexto,
+  empezada: string,
+  deHoy: FilaExcepcion,
+  deOtro: FilaExcepcion,
+): void {
+  const contaban = coberturasEnJuego(ctx)
+  for (const [dia, otro] of [
+    [deHoy, deOtro],
+    [deOtro, deHoy],
+  ]) {
+    if (dia.created_at === empezada) {
+      ctx.bd.ejecutar('DELETE FROM excepciones_del_plan WHERE id = ?', dia.id)
+    } else {
+      ponerExcepcion(ctx, dia.fecha, otro.rutina_id)
+    }
+  }
   reubicarCoberturas(ctx, contaban)
 }

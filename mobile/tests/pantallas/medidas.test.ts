@@ -69,11 +69,16 @@ describe('conPesoYReps', () => {
 })
 
 describe('serieLarga', () => {
+  // En singular, como el globo de la progresión y las insignias del día.
+  test('con_una_sola_repeticion_va_en_singular', () => {
+    expect(serieLarga('peso_reps', serie({ peso: 80, repeticiones: 1 }))).toBe('80 kg × 1 rep')
+    expect(serieLarga('corporal', serie({ repeticiones: 1 }))).toBe('1 rep')
+  })
+
   test.each([
     [serie({ peso: '40.00', repeticiones: 12 }), '40 kg × 12 reps'],
     [serie({ peso: '17.50', repeticiones: 8 }), '17,5 kg × 8 reps'],
     [serie({ peso: '0.00', repeticiones: 5 }), '0 kg × 5 reps'],
-    [serie({ peso: 80, repeticiones: 1 }), '80 kg × 1 reps'],
   ])('peso_reps_%#', (s, texto) => {
     expect(serieLarga('peso_reps', s)).toBe(texto)
   })

@@ -27,7 +27,7 @@ type Props = {
 
 /**
  * La hoja del descanso, al tocar el tiempo de la barra. Pausar, Reanudar y Reiniciar actúan
- * al momento; la duración se cambia con Aplicar (la ✕ o tocar fuera lo descartan). Acabado,
+ * al momento; la duración se cambia con Aplicar (tocar fuera lo descarta). Acabado,
  * Pausar se ve apagado: vuelve a servir si se suma tiempo (decisión del autor).
  */
 export function HojaDescanso({ descanso, alCerrar }: Props) {

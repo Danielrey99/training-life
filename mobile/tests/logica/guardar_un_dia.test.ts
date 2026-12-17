@@ -11,6 +11,9 @@
  * Cambiar de ejercicio en la sesión en curso borra de una vez las series de ese hueco:
  * `DELETE /entrenamientos/{id}/series?slot_id=N`.
  *
+ * Los dos mandan en `conocidas` las series que enseñaba la pantalla: si se fuera a borrar otra
+ * (apuntada en otra pestaña), 409 y no se toca nada.
+ *
  * El reloj está congelado en el miércoles 16 de septiembre de 2026 (`apoyo/semana.ts`) y la
  * rutina no está en ningún programa, así que las sesiones no cuentan ningún día (salvo las
  * que lo piden al moverse muy lejos) y la fecha solo choca con el futuro o con otra sesión.
@@ -19,6 +22,7 @@ import { filaSerie } from '../apoyo/filas'
 import {
   SERIE_DEL_DIA_YA_NO_EXISTE,
   bajo_la_fecha,
+  borrar_del_hueco,
   crear_ejercicio,
   crear_hueco,
   crear_rutina,
@@ -26,6 +30,7 @@ import {
   ejercicio_oculto,
   en_texto,
   esperar_estado,
+  ids_de_series,
   ocultar_ejercicio,
   ocultar_hueco,
   poner_alternativas,
@@ -159,16 +164,25 @@ function foto(cliente: Cliente, sesion_id: number): unknown {
   ]
 }
 
-/** El PUT de «H2 · Un día»; sin `fecha`, la que ya tiene. */
+/**
+ * El PUT de «H2 · Un día»; sin `fecha`, la que ya tiene, y sin `conocidas`, las series
+ * guardadas en este momento.
+ */
 function guardar(
   cliente: Cliente,
   sesion_id: number,
   series: Record<string, any>[],
   fecha: string | null = null,
   notas: string | null = null,
+  conocidas: number[] | null = null,
 ) {
   return cliente.put(`/entrenamientos/${sesion_id}`, {
-    json: { fecha: fecha ?? leer(cliente, sesion_id).fecha, notas, series },
+    json: {
+      fecha: fecha ?? leer(cliente, sesion_id).fecha,
+      notas,
+      series,
+      conocidas: conocidas ?? ids_de_series(cliente, sesion_id),
+    },
   })
 }
 
@@ -703,12 +717,188 @@ test('una_serie_cambiada_a_otro_ejercicio_oculto_da_404', () => {
   expect(foto(cliente, dia)).toEqual(antes)
 })
 
-// --- Cambiar de ejercicio en la sesión: DELETE de las series de un hueco ----------
+// --- Series añadidas en otro sitio -----------------------------------------------
+//
+// El día abierto para editar en una pestaña y una serie apuntada en otra: el borrador no la
+// tiene, y como la guardada que no llega se borra, *Guardar* se la llevaba en silencio.
+// `conocidas` son las que tenía el día al empezar a editarlo.
 
-function borrar_del_hueco(cliente: Cliente, sesion_id: number, slot_id: number) {
-  return cliente.delete(`/entrenamientos/${sesion_id}/series`, { params: { slot_id } })
+/** El `detail` del 409: con `campo`, la pantalla sabe que tiene que releer. */
+function aviso_de_series(donde: string, cuantas: number, resultado: string) {
+  const sin_ver = cuantas === 1 ? 'una serie que no salía' : `${cuantas} series que no salían`
+  return {
+    mensaje: `${donde} tiene ${sin_ver} en esta pantalla, así que ${resultado}`,
+    campo: 'series',
+  }
 }
 
+const NO_SE_HA_GUARDADO = 'no se ha guardado nada. Revisa las series y vuelve a guardar.'
+const NO_SE_HA_BORRADO = 'no se ha borrado ninguna. Revisa las series y vuelve a intentarlo.'
+
+function apuntar_en_otra_pestana(
+  cliente: Cliente,
+  sesion_id: number,
+  cuerpo: Record<string, any>,
+): number {
+  const respuesta = cliente.post(`/entrenamientos/${sesion_id}/series`, { json: cuerpo })
+  esperar_estado(respuesta, 201)
+  return respuesta.json().id
+}
+
+test.each([1, 2])('guardar_con_una_serie_sin_ver_da_409_y_no_guarda_nada (%s)', (cuantas) => {
+  // Ni la fecha, ni la nota, ni lo cambiado, lo quitado o lo nuevo del borrador. Antes daba
+  // 200 y borraba la serie de la otra pestaña.
+  const { cliente, push } = escenario()
+  const dia = dia_con(cliente, push)
+  const [primera, segunda, fondos] = como_van(cliente, dia)
+  const conocidas = [primera.id, segunda.id, fondos.id]
+  for (let numero = 3; numero < 3 + cuantas; numero++) {
+    apuntar_en_otra_pestana(cliente, dia, serie(push.press, push.a, numero, 65))
+  }
+  const antes = foto(cliente, dia)
+
+  const respuesta = guardar(
+    cliente,
+    dia,
+    [primera, { ...segunda, peso: 70 }, serie(push.press, push.a, 3, 50)],
+    LUNES_14,
+    'Hombro cargado',
+    conocidas,
+  )
+
+  esperar_estado(respuesta, 409)
+  expect(respuesta.json().detail).toEqual(aviso_de_series('Este día', cuantas, NO_SE_HA_GUARDADO))
+  expect(foto(cliente, dia)).toEqual(antes)
+})
+
+test('guardar_tras_conocer_la_serie_que_faltaba_vale', () => {
+  // Lo que hace la pantalla tras el 409: relee, añade al borrador la que faltaba y la da por
+  // conocida.
+  const { cliente, push } = escenario()
+  const dia = dia_con(cliente, push)
+  const borrador = como_van(cliente, dia)
+  borrador[0].peso = '70.00'
+  const conocidas = borrador.map((s) => s.id)
+  const nueva = apuntar_en_otra_pestana(cliente, dia, serie(push.press, push.a, 3, 65))
+  expect(guardar(cliente, dia, borrador, null, null, conocidas).status_code).toBe(409)
+  const releida = como_van(cliente, dia).find((s) => s.id === nueva)!
+
+  const respuesta = guardar(cliente, dia, [...borrador, releida], null, null, [...conocidas, nueva])
+
+  esperar_estado(respuesta, 200)
+  expect(Object.fromEntries(como_van(cliente, dia).map((s) => [s.id, s.peso]))).toEqual({
+    ...Object.fromEntries(borrador.map((s) => [s.id, s.peso])),
+    [nueva]: '65.00',
+  })
+})
+
+test('quitar_una_serie_conocida_la_borra', () => {
+  // Solo hace falta conocer la que se borra: las que se quedan no corren peligro.
+  const { cliente, push } = escenario()
+  const dia = dia_con(cliente, push)
+  const [primera, segunda, fondos] = como_van(cliente, dia)
+
+  const respuesta = guardar(cliente, dia, [primera, segunda], null, null, [fondos.id])
+
+  esperar_estado(respuesta, 200)
+  expect(como_van(cliente, dia)).toEqual([primera, segunda])
+})
+
+test.each([
+  ['sin el campo', {}],
+  ['nulo', { conocidas: null }],
+])('guardar_series_sin_decir_las_conocidas_da_422 (%s)', (_caso, conocidas) => {
+  // Con la lista vacía, que las borraría todas.
+  const { cliente, push } = escenario()
+  const dia = dia_con(cliente, push)
+  const antes = foto(cliente, dia)
+
+  const respuesta = cliente.put(`/entrenamientos/${dia}`, {
+    json: { fecha: LUNES_14, notas: 'Bien', series: [], ...conocidas },
+  })
+
+  esperar_estado(respuesta, 422)
+  expect(respuesta.json().detail.map((e: any) => e.msg)).toEqual([
+    'Value error, Falta decir qué series tenía el día al empezar a editarlo.',
+  ])
+  expect(foto(cliente, dia)).toEqual(antes)
+})
+
+test('una_conocida_que_ya_no_existe_no_estorba', () => {
+  // Borrada en la otra pestaña, o de otra sesión, que tampoco se toca.
+  const { cliente, push } = escenario()
+  const otra = dia_con(cliente, push, LUNES_14)
+  const dia = dia_con(cliente, push)
+  const [primera, segunda, fondos] = como_van(cliente, dia)
+  const conocidas = [primera.id, segunda.id, fondos.id, ...ids_de_series(cliente, otra)]
+  esperar_estado(cliente.delete(`/entrenamientos/${dia}/series/${fondos.id}`), 204)
+  const antes_otra = foto(cliente, otra)
+
+  const respuesta = guardar(cliente, dia, [primera], null, null, conocidas)
+
+  esperar_estado(respuesta, 200)
+  expect(como_van(cliente, dia)).toEqual([primera])
+  expect(foto(cliente, otra)).toEqual(antes_otra)
+})
+
+test('la_serie_sin_ver_se_avisa_antes_que_una_serie_mala_y_despues_de_la_fecha', () => {
+  // El borrador se hizo sobre una lista incompleta: primero se completa y después se mira lo
+  // demás. La fecha no depende de las series.
+  const { cliente, push } = escenario()
+  const otra = dia_con(cliente, push, LUNES_14)
+  const dia = dia_con(cliente, push)
+  const borrador = como_van(cliente, dia)
+  const conocidas = borrador.map((s) => s.id)
+  apuntar_en_otra_pestana(cliente, dia, serie(push.press, push.a, 3, 65))
+  const antes = foto(cliente, dia)
+  const malas: Record<string, Record<string, any>> = {
+    medidas: serie(push.press, push.a, 4, -5),
+    'de otra sesión': como_van(cliente, otra)[0],
+    mezcla: serie(push.inclinado, push.a, 4),
+  }
+
+  for (const [cual, mala] of Object.entries(malas)) {
+    const respuesta = guardar(cliente, dia, [...borrador, mala], null, null, conocidas)
+    expect([cual, respuesta.status_code, respuesta.json().detail]).toEqual([
+      cual,
+      409,
+      aviso_de_series('Este día', 1, NO_SE_HA_GUARDADO),
+    ])
+  }
+
+  const con_fecha_mala = guardar(cliente, dia, borrador, JUEVES_17, null, conocidas)
+  expect([con_fecha_mala.status_code, con_fecha_mala.json().detail]).toEqual([
+    422,
+    bajo_la_fecha(todavia_no_ha_llegado(JUEVES_17)),
+  ])
+  expect(foto(cliente, dia)).toEqual(antes)
+})
+
+test('una_serie_corregida_en_otro_sitio_se_guarda_como_llega', () => {
+  // Decidido: solo se protege lo que desaparecería sin haberse visto. Una serie que sí se
+  // veía queda como la manda el último que guarda, aunque él no la tocara.
+  const { cliente, push } = escenario()
+  const dia = dia_con(cliente, push)
+  const borrador = como_van(cliente, dia)
+  const corregida = cliente.put(`/entrenamientos/${dia}/series/${borrador[0].id}`, {
+    json: serie(push.press, push.a, 1, 100),
+  })
+  expect([corregida.status_code, corregida.json().peso]).toEqual([200, '100.00'])
+
+  const respuesta = guardar(
+    cliente,
+    dia,
+    borrador,
+    null,
+    null,
+    borrador.map((s) => s.id),
+  )
+
+  esperar_estado(respuesta, 200)
+  expect(como_van(cliente, dia)).toEqual(borrador)
+})
+
+// --- Cambiar de ejercicio en la sesión: DELETE de las series de un hueco ----------
 test('borrar_las_series_de_un_hueco_deja_las_de_los_demas', () => {
   const { cliente, push } = escenario()
   const dia = dia_con(cliente, push)
@@ -757,7 +947,7 @@ test('borrar_las_de_un_hueco_sin_decir_cual_da_422_y_no_borra_nada', () => {
   const dia = dia_con(cliente, push)
   const antes = foto(cliente, dia)
 
-  const respuesta = cliente.delete(`/entrenamientos/${dia}/series`)
+  const respuesta = cliente.delete(`/entrenamientos/${dia}/series`, { params: { conocidas: '' } })
 
   expect(respuesta.status_code).toBe(422)
   expect(respuesta.json().detail.map((e: any) => e.loc)).toEqual([['query', 'slot_id']])
@@ -799,3 +989,53 @@ test.each(['hoy, en curso', 'un día pasado'])(
     expect(guardado.en_curso).toBe(cuando === 'hoy, en curso')
   },
 )
+
+test.each([
+  ['falta una', 1, 1],
+  ['no salía ninguna', 0, 2],
+])(
+  'borrar_las_de_un_hueco_con_una_sin_ver_da_409_y_no_borra_ninguna (%s)',
+  (_caso, vistas, sin_ver) => {
+    const { cliente, push } = escenario()
+    const dia = dia_con(cliente, push)
+    const antes = foto(cliente, dia)
+    const conocidas = ids_de_series(cliente, dia, push.a).slice(0, vistas)
+
+    const respuesta = borrar_del_hueco(cliente, dia, push.a, conocidas)
+
+    esperar_estado(respuesta, 409)
+    expect(respuesta.json().detail).toEqual(
+      aviso_de_series('Este ejercicio', sin_ver, NO_SE_HA_BORRADO),
+    )
+    expect(foto(cliente, dia)).toEqual(antes)
+  },
+)
+
+test('una_serie_sin_ver_de_otro_hueco_no_impide_borrar_las_de_este', () => {
+  // No se va a borrar, así que no hay nada que proteger.
+  const { cliente, push } = escenario()
+  const dia = dia_con(cliente, push)
+  const conocidas = ids_de_series(cliente, dia, push.a)
+  apuntar_en_otra_pestana(cliente, dia, serie(push.fondos, push.b, 2, 10))
+  const de_fondos = ids_de_series(cliente, dia, push.b)
+
+  const respuesta = borrar_del_hueco(cliente, dia, push.a, conocidas)
+
+  esperar_estado(respuesta, 204)
+  expect(de_fondos).toHaveLength(2)
+  expect(ids_de_series(cliente, dia)).toEqual(de_fondos)
+})
+
+test('borrar_las_de_un_hueco_sin_decir_las_conocidas_da_422', () => {
+  const { cliente, push } = escenario()
+  const dia = dia_con(cliente, push)
+  const antes = foto(cliente, dia)
+
+  const respuesta = cliente.delete(`/entrenamientos/${dia}/series`, { params: { slot_id: push.a } })
+
+  expect(respuesta.status_code).toBe(422)
+  expect(respuesta.json().detail.map((e: any) => [e.loc, e.msg])).toEqual([
+    [['query', 'conocidas'], 'Field required'],
+  ])
+  expect(foto(cliente, dia)).toEqual(antes)
+})

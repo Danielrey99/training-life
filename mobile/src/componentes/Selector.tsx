@@ -55,6 +55,8 @@ export function Selector<T extends string>({
           >
             <Text
               numberOfLines={1}
+              // Con la letra grande de Android, «3 meses» o «Automático» se cortaban.
+              maxFontSizeMultiplier={1.1}
               style={[
                 estilos.texto,
                 { fontSize: pequeno ? 13.5 : 14, color: activa ? c.acento : c.textoTenue },

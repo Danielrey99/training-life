@@ -1,5 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 
+import { api } from '../../api/cliente'
 import type { ProgramaDia, Rutina } from '../../api/tipos'
 import { Icono } from '../../componentes/Icono'
 import '../historial/historial.css'
@@ -46,6 +47,22 @@ export function HojaDeRutinas({
     return () => window.removeEventListener('keydown', alPulsarTecla)
   }, [alCerrar])
 
+  // Sin ninguna a la vista, se mira si es porque están ocultas.
+  const ninguna = rutinas.length === 0
+  const [hayOcultas, setHayOcultas] = useState(false)
+  useEffect(() => {
+    if (!ninguna) return
+    let vigente = true
+    api
+      .rutinas({ ocultas: true })
+      .then((ocultas) => vigente && setHayOcultas(ocultas.length > 0))
+      // Si falla, se queda el texto de siempre: la hoja sigue sirviendo para crear una.
+      .catch(() => undefined)
+    return () => {
+      vigente = false
+    }
+  }, [ninguna])
+
   const porId = new Map(rutinas.map((rutina) => [rutina.id, rutina]))
   const primero: Rutina[] = []
   for (const dia of [...(diasDelActivo ?? [])].sort((a, b) => a.dia_semana - b.dia_semana)) {
@@ -70,8 +87,10 @@ export function HojaDeRutinas({
         <p className="hoja-subtitulo">
           {alCrearNueva ? 'Elige una de tus rutinas o crea una nueva' : 'Elige una de tus rutinas'}
         </p>
-        {rutinas.length === 0 && (
-          <p className="hoja-vacia hoja-vacia-centrada">Todavía no tienes rutinas.</p>
+        {ninguna && (
+          <p className="hoja-vacia hoja-vacia-centrada">
+            {hayOcultas ? 'Todas tus rutinas están ocultas.' : 'Todavía no tienes rutinas.'}
+          </p>
         )}
         {[...primero, ...resto].map((rutina) => (
           <button

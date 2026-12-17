@@ -7,6 +7,8 @@ import { Dialogo } from '../../componentes/Dialogo'
 import { Icono } from '../../componentes/Icono'
 import { FalloAlCargar } from '../../componentes/Proteccion'
 import { fechaCompleta } from '../../utiles/fechas'
+import { useSinGuardar } from '../../utiles/sinGuardar'
+import { pararDescanso } from '../../utiles/temporizador'
 import { useVolver } from '../../utiles/volver'
 import '../historial/historial.css'
 import '../sesion/sesion.css'
@@ -101,6 +103,13 @@ export function Rutina() {
   const [guardando, setGuardando] = useState(false)
   const [fallo, setFallo] = useState<string | null>(null)
   const [falloNombre, setFalloNombre] = useState<string | null>(null)
+  // Con algo cambiado y sin guardar, tocar una pestaña pregunta antes.
+  useSinGuardar(
+    editando &&
+      !!rutina &&
+      (nombre !== rutina.nombre ||
+        orden.some((hueco, indice) => hueco.id !== visiblesEnOrden(rutina)[indice]?.id)),
+  )
 
   useEffect(() => {
     let vigente = true
@@ -427,6 +436,8 @@ export function Rutina() {
           alConfirmar={async () => {
             // Siempre en definitivo: sin historial, ese modo borra directo igual.
             await api.borrarRutina(id, 'definitivo')
+            // Con ella se va la sesión abierta, y su descanso avisaría de algo que ya no existe.
+            if (aviso.sesion_en_curso) pararDescanso()
             navegar('/programas', { replace: true })
           }}
           alCancelar={() => setPregunta(null)}

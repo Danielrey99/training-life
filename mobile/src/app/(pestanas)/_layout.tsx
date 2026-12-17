@@ -3,21 +3,31 @@
  * su pantalla principal, también al volver a ella desde otra (decisión del autor): por eso
  * `popToTopOnBlur`.
  */
-import { Tabs } from 'expo-router'
+import { router, Tabs, type Href } from 'expo-router'
+import { useState } from 'react'
 
+import { Dialogo } from '../../componentes/Dialogo'
+import { FalloAlPintar } from '../../componentes/FalloAlPintar'
 import { Icono, type NombreIcono } from '../../componentes/Icono'
 import { VigilanteDeDescanso } from '../../componentes/VigilanteDeDescanso'
 import { useColores } from '../../tema'
+import { avisarSalidaDePestana } from '../../utiles/pestanas'
+import { haySinGuardar } from '../../utiles/sinGuardar'
 
-const PESTANAS: { ruta: string; nombre: string; icono: NombreIcono }[] = [
-  { ruta: '(entrenar)', nombre: 'Entrenar', icono: 'entrenar' },
-  { ruta: 'historial', nombre: 'Historial', icono: 'historial' },
-  { ruta: 'programas', nombre: 'Programas', icono: 'programas' },
-  { ruta: 'ejercicios', nombre: 'Ejercicios', icono: 'ejercicios' },
+// Si algo falla al pintar la propia barra, un aviso en su lugar y no la app cerrada.
+export { FalloAlPintar as ErrorBoundary }
+
+const PESTANAS: { ruta: string; destino: Href; nombre: string; icono: NombreIcono }[] = [
+  { ruta: '(entrenar)', destino: '/', nombre: 'Entrenar', icono: 'entrenar' },
+  { ruta: 'historial', destino: '/historial', nombre: 'Historial', icono: 'historial' },
+  { ruta: 'programas', destino: '/programas', nombre: 'Programas', icono: 'programas' },
+  { ruta: 'ejercicios', destino: '/ejercicios', nombre: 'Ejercicios', icono: 'ejercicios' },
 ]
 
 export default function Pestanas() {
   const c = useColores()
+  // La pestaña que se ha tocado con algo sin guardar, mientras se pregunta.
+  const [destino, setDestino] = useState<{ href: Href; misma: boolean } | null>(null)
   return (
     <>
       {/* Avisa del fin del descanso en cualquier pantalla. */}
@@ -34,10 +44,18 @@ export default function Pestanas() {
           sceneStyle: { backgroundColor: c.fondo },
         }}
       >
-        {PESTANAS.map(({ ruta, nombre, icono }) => (
+        {PESTANAS.map(({ ruta, destino: suya, nombre, icono }) => (
           <Tabs.Screen
             key={ruta}
             name={ruta}
+            listeners={({ navigation }) => ({
+              blur: () => avisarSalidaDePestana(ruta),
+              tabPress: (evento) => {
+                if (!haySinGuardar()) return
+                evento.preventDefault()
+                setDestino({ href: suya, misma: navigation.isFocused() })
+              },
+            })}
             options={{
               title: nombre,
               tabBarIcon: ({ color }) => <Icono nombre={icono} color={color} />,
@@ -45,6 +63,23 @@ export default function Pestanas() {
           />
         ))}
       </Tabs>
+      {destino !== null && (
+        <Dialogo
+          titulo="¿Descartar los cambios?"
+          cuerpo="Lo que has cambiado en esta pantalla no se guardará."
+          confirmar="Descartar"
+          cancelar="Seguir editando"
+          peligro
+          alConfirmar={async () => {
+            setDestino(null)
+            // En la misma pestaña, a su pantalla principal; en otra, se cambia y la que se deja
+            // vuelve sola a la suya (`popToTopOnBlur`).
+            if (destino.misma) router.dismissTo(destino.href)
+            else router.navigate(destino.href)
+          }}
+          alCancelar={() => setDestino(null)}
+        />
+      )}
     </>
   )
 }

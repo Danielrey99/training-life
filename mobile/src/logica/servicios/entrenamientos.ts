@@ -5,10 +5,16 @@
 import type { Contexto } from '../contexto'
 import { conflicto, noEncontrado, noValido } from '../fallos'
 import { aCentesimas, aTexto, claveExacta } from '../reglas/centesimas'
-import { cambiosDeSeries, mezclaEnHueco, motivoDeLaFecha } from '../reglas/ediciones'
+import {
+  avisoDeSeriesSinVer,
+  cambiosDeSeries,
+  mezclaEnHueco,
+  motivoDeLaFecha,
+  seriesSinVer,
+} from '../reglas/ediciones'
 import { lunesDe, sumarDiasSinSalirse } from '../reglas/dias'
 import { validarMedidas } from '../reglas/medidas'
-import type { Entrenamiento, Serie } from '../tipos'
+import type { AvisoDeBorrarEntrenamiento, Entrenamiento, Serie } from '../tipos'
 import type {
   CambiosDeEntrenamiento,
   EntrenamientoNuevo,
@@ -32,6 +38,8 @@ import {
 } from './salidas'
 import {
   cuenta,
+  deshacerIntercambio,
+  diasIntercambiados,
   enCurso,
   esDescartable,
   estaCancelada,
@@ -332,16 +340,18 @@ export function crearEntrenamiento(ctx: Contexto, datos: EntrenamientoNuevo): En
   // Primero lo que es un error de la petición (422); después lo que choca con otras
   // sesiones, que puede borrar las canceladas.
   let heredada: string | null = null
+  // Un solo instante para la sesión y los dos días que se intercambian: es lo que permite
+  // deshacerlo.
+  const ahora = ctx.reloj.ahora()
   if (datos.intercambiar_con !== null) {
     validarIntercambio(ctx, datos)
     // Antes de tocar el plan: si hoy ya hay sesión, el plan se queda como está.
     heredada = validarDiaLibre(ctx, datos.fecha)
-    intercambiar(ctx, datos.fecha, datos.intercambiar_con)
+    intercambiar(ctx, datos.fecha, datos.intercambiar_con, ahora)
   }
   const dia = datos.cubre_fecha !== null ? validarCubreFecha(ctx, datos) : null
   heredada = validarDiaLibre(ctx, datos.fecha) ?? heredada
   if (dia !== null) dejarSitioEn(ctx, dia)
-  const ahora = ctx.reloj.ahora()
   const { ultimoId } = ctx.bd.ejecutar(
     'INSERT INTO entrenamientos (rutina_id, fecha, cubre_fecha, notas, created_at, updated_at)' +
       ' VALUES (?, ?, ?, ?, ?, ?)',
@@ -413,6 +423,25 @@ function comparable(s: SeriePedida | FilaSerie) {
 }
 
 /**
+ * 409 si se fuera a borrar una serie que la pantalla de quien borra no enseñaba. Va con
+ * `campo` para que la pantalla sepa que tiene que releer sus series.
+ */
+function exigirConocidas(
+  aBorrar: readonly number[],
+  conocidas: readonly number[],
+  donde: string,
+  resultado: string,
+): void {
+  const sinVer = seriesSinVer(aBorrar, conocidas)
+  if (sinVer.length > 0) {
+    throw conflicto({
+      mensaje: avisoDeSeriesSinVer(donde, sinVer.length, resultado),
+      campo: 'series',
+    })
+  }
+}
+
+/**
  * Las series de un día como deben quedar: cada una nueva o cambiada se valida como al
  * apuntarla o corregirla una a una, y la que llega igual no. Un ejercicio por hueco: si en
  * un hueco tocado quedan series de dos ejercicios, 422.
@@ -421,6 +450,7 @@ function validarSeriesDelDia(
   ctx: Contexto,
   entrenamiento: FilaEntrenamiento,
   pedidas: readonly SerieDelDiaPedida[],
+  conocidas: readonly number[],
 ): [FilaSerie[], SerieDelDiaPedida[], SerieDelDiaPedida[]] {
   const guardadas = new Map(
     ctx.bd
@@ -433,6 +463,13 @@ function validarSeriesDelDia(
   const [aBorrar, aCambiar, , ajenas] = cambiosDeSeries(
     new Map([...guardadas].map(([id, s]) => [id, comparable(s)])),
     pedidas.map((s) => ({ ...comparable(s), id: s.id, original: s })),
+  )
+  // Antes que las series: el borrador se hizo sobre una lista a la que le faltaba alguna.
+  exigirConocidas(
+    aBorrar,
+    conocidas,
+    'Este día',
+    'no se ha guardado nada. Revisa las series y vuelve a guardar.',
   )
   const cambian = new Set(aCambiar.map((s) => s.id))
   const ajenasSet = new Set(ajenas)
@@ -543,7 +580,8 @@ export function actualizarEntrenamiento(
   const mueve = datos.fecha !== entrenamiento.fecha
   if (mueve) validarFechaNueva(ctx, entrenamiento, datos.fecha)
   let cambios: [FilaSerie[], SerieDelDiaPedida[], SerieDelDiaPedida[]] | null = null
-  if (datos.series !== null) cambios = validarSeriesDelDia(ctx, entrenamiento, datos.series)
+  if (datos.series !== null)
+    cambios = validarSeriesDelDia(ctx, entrenamiento, datos.series, datos.conocidas ?? [])
   // Lo último: puede borrar una sesión cancelada que ocupe el día nuevo (y su nota pasa a
   // esta, si esta no trae la suya).
   const heredada = mueve ? validarDiaLibre(ctx, datos.fecha, true) : null
@@ -576,13 +614,39 @@ export function terminarEntrenamiento(ctx: Contexto, entrenamientoId: number): E
 }
 
 /**
+ * Si la sesión se empezó con *Intercambiar* y todavía se puede deshacer, para ofrecerlo al
+ * cancelarla.
+ */
+export function avisoDeBorrarEntrenamiento(
+  ctx: Contexto,
+  entrenamientoId: number,
+): AvisoDeBorrarEntrenamiento {
+  const dias = diasIntercambiados(ctx, obtenerEntrenamiento(ctx, entrenamientoId))
+  return {
+    intercambio: dias && { fecha: dias.deOtro.fecha, tocaba: rutinaMinima(dias.tocaba) },
+  }
+}
+
+/**
  * Con todas sus series, en cascada. Sin `modo`: nada depende de una sesión.
  *
  * Con `siVacia`, solo si no tiene ninguna serie ni nota: es lo que usa salir de la sesión de
  * un día pasado sin apuntar nada. Si al salir aún se estaba guardando una serie o una nota, el
  * 409 la protege. Con nota, quien sale pregunta antes, y su *Borrar* va sin `siVacia`.
+ *
+ * Sin `siVacia`, `conocidas` es obligatorio: los ids de las series que enseñaba la pantalla. Si
+ * la sesión tiene otra, 409 y no se borra.
+ *
+ * Con `deshacer`, los dos días que se cambiaron al empezarla con *Intercambiar* vuelven a como
+ * estaban. Si ya no se puede (ver `diasIntercambiados`), 409 y no se borra nada.
  */
-export function borrarEntrenamiento(ctx: Contexto, entrenamientoId: number, siVacia = false): void {
+export function borrarEntrenamiento(
+  ctx: Contexto,
+  entrenamientoId: number,
+  siVacia = false,
+  conocidas: readonly number[] | null = null,
+  deshacer = false,
+): void {
   const sesion = obtenerEntrenamiento(ctx, entrenamientoId)
   if (
     siVacia &&
@@ -594,7 +658,29 @@ export function borrarEntrenamiento(ctx: Contexto, entrenamientoId: number, siVa
   if (siVacia && sesion.notas !== null) {
     throw conflicto('Esta sesión tiene una nota, así que no se ha borrado.')
   }
+  if (!siVacia) {
+    if (conocidas === null) {
+      throw noValido('Falta decir qué series tiene la sesión que se va a borrar.')
+    }
+    exigirConocidas(
+      ctx.bd
+        .todas<{ id: number }>('SELECT id FROM series WHERE entrenamiento_id = ?', entrenamientoId)
+        .map((s) => s.id),
+      conocidas,
+      'Esta sesión',
+      'no se ha borrado. Revisa las series y vuelve a intentarlo.',
+    )
+  }
+  const dias = deshacer ? diasIntercambiados(ctx, sesion) : null
+  if (deshacer && dias === null) {
+    throw conflicto({
+      mensaje:
+        'No se ha borrado nada, porque esos días han cambiado. Vuelve a pulsar Cancelar sesión.',
+      campo: 'intercambio',
+    })
+  }
   ctx.bd.ejecutar('DELETE FROM entrenamientos WHERE id = ?', entrenamientoId)
+  if (dias !== null) deshacerIntercambio(ctx, sesion.created_at, dias.deHoy, dias.deOtro)
 }
 
 // --- Series --------------------------------------------------------------------------------
@@ -720,14 +806,32 @@ export function actualizarSerie(
 
 /**
  * Todas las series de la sesión en un hueco, de una vez: cambiar de ejercicio en la sesión
- * en curso. Un hueco oculto vale. No borra la sesión aunque se quede vacía.
+ * en curso. Un hueco oculto vale. No borra la sesión aunque se quede vacía. `conocidas`, como
+ * al borrar la sesión: si el hueco tiene otra serie, 409.
  */
-export function borrarSeriesDelHueco(ctx: Contexto, entrenamientoId: number, slotId: number): void {
+export function borrarSeriesDelHueco(
+  ctx: Contexto,
+  entrenamientoId: number,
+  slotId: number,
+  conocidas: readonly number[],
+): void {
   const entrenamiento = obtenerEntrenamiento(ctx, entrenamientoId)
   const slot = ctx.bd.una<FilaSlot>('SELECT * FROM rutina_slots WHERE id = ?', slotId)
   if (slot === undefined || slot.rutina_id !== entrenamiento.rutina_id) {
     throw noEncontrado('Ese ejercicio no está en la rutina de esta sesión.')
   }
+  exigirConocidas(
+    ctx.bd
+      .todas<{ id: number }>(
+        'SELECT id FROM series WHERE entrenamiento_id = ? AND slot_id = ?',
+        entrenamientoId,
+        slotId,
+      )
+      .map((s) => s.id),
+    conocidas,
+    'Este ejercicio',
+    'no se ha borrado ninguna. Revisa las series y vuelve a intentarlo.',
+  )
   ctx.bd.ejecutar(
     'DELETE FROM series WHERE entrenamiento_id = ? AND slot_id = ?',
     entrenamientoId,

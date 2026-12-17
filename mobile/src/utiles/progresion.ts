@@ -59,7 +59,11 @@ export function enKilos(valor: number): string {
 const conSigno = (diferencia: number, texto: string) =>
   `${!/[1-9]/.test(texto) ? '' : diferencia > 0 ? '+' : diferencia < 0 ? '−' : ''}${texto}`
 
-const reps = (cuantas: number) => `${numeroLegible(cuantas, 1)} ${cuantas === 1 ? 'rep' : 'reps'}`
+// En singular según lo que se lee: una resta de medias puede dar 1,0000000000000009.
+const reps = (cuantas: number) => {
+  const escritas = numeroLegible(cuantas, 1)
+  return `${escritas} ${escritas === '1' ? 'rep' : 'reps'}`
+}
 
 const cambioDeKilos = (diferencia: number) => conSigno(diferencia, enKilos(Math.abs(diferencia)))
 const cambioDeReps = (diferencia: number) => conSigno(diferencia, reps(Math.abs(diferencia)))

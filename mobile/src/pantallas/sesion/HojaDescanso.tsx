@@ -1,7 +1,7 @@
 /**
  * La hoja del descanso, al tocar el tiempo de la barra. Puerto de
  * `web/src/paginas/sesion/HojaDescanso.tsx`. Pausar, Reanudar y Reiniciar actúan al momento;
- * la duración se cambia con Aplicar (la ✕, tocar fuera o el atrás la descartan). Acabado,
+ * la duración se cambia con Aplicar (tocar fuera o el atrás la descartan). Acabado,
  * Pausar se ve apagado: vuelve a servir si se suma tiempo (decisión del autor).
  */
 import { useState } from 'react'

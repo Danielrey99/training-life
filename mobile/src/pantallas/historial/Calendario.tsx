@@ -6,7 +6,7 @@
  * mismas marcas que la tira de la semana de Entrenar. El mes va en la ruta (`?mes=2026-09`)
  * para que volver de un día no devuelva al mes actual.
  */
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -24,12 +24,13 @@ import { colorDelDia } from '../../utiles/colores'
 import {
   fechaCompleta,
   finDeMes,
-  hoy as hoyLocal,
   inicioDeMes,
   mesDeLaUrl,
   sumarMeses,
   tituloDeMes,
 } from '../../utiles/fechas'
+import { useAlSalirDeLaPestana } from '../../utiles/pestanas'
+import { useHoy } from '../../utiles/useHoy'
 import { HojaRegistrar } from './HojaRegistrar'
 import { TextoCentrado } from '../../componentes/TextoCentrado'
 
@@ -56,7 +57,7 @@ export function Calendario() {
   const c = useColores()
   const e = useEstilos(c)
   const parametros = useLocalSearchParams<{ mes?: string }>()
-  const hoy = hoyLocal()
+  const hoy = useHoy()
   const mes = mesDeLaUrl(parametros.mes ?? null, hoy)
 
   // Cada carga recuerda de qué mes es: al cambiar de mes, los datos del anterior no se
@@ -109,6 +110,17 @@ export function Calendario() {
     useCallback(() => {
       setLectura((n) => n + 1)
     }, []),
+  )
+
+  // Al volver de otra pestaña, el mes actual y sin la leyenda, como en la web. Al volver de un
+  // día, el mes que se miraba.
+  const navegacion = useNavigation<{ setParams: (parametros: { mes?: string }) => void }>()
+  useAlSalirDeLaPestana(
+    'historial',
+    useCallback(() => {
+      navegacion.setParams({ mes: undefined })
+      setLeyenda(false)
+    }, [navegacion]),
   )
 
   function irAlMes(meses: number) {
@@ -189,7 +201,10 @@ export function Calendario() {
                   {resumen.entrenados}
                   <Text style={e.cifraPequena}> / {resumen.planificados}</Text>
                 </Text>
-                <Text style={e.cifraTexto}>entrenados</Text>
+                {/* Con la letra grande de Android se partía en «entrenado / s». */}
+                <Text style={e.cifraTexto} maxFontSizeMultiplier={1.2}>
+                  entrenados
+                </Text>
               </View>
               <View style={e.cifra}>
                 <Text style={e.cifraValor}>{resumen.movidos}</Text>

@@ -1,5 +1,8 @@
-import { Link, useLocation } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 
+import { haySinGuardar } from '../utiles/sinGuardar'
+import { Dialogo } from './Dialogo'
 import { Icono, type NombreIcono } from './Icono'
 
 type Pestana = {
@@ -38,23 +41,47 @@ function esActiva(pestana: Pestana, ruta: string) {
  */
 export function Pestanas() {
   const { pathname } = useLocation()
+  const navegar = useNavigate()
+  // La pestaña que se ha tocado con algo sin guardar, mientras se pregunta.
+  const [destino, setDestino] = useState<string | null>(null)
 
   return (
-    <nav className="pestanas">
-      {PESTANAS.map((pestana) => {
-        const activa = esActiva(pestana, pathname)
-        return (
-          <Link
-            key={pestana.destino}
-            to={pestana.destino}
-            className={activa ? 'pestana activa' : 'pestana'}
-            aria-current={activa ? 'page' : undefined}
-          >
-            <Icono nombre={pestana.icono} />
-            <span>{pestana.nombre}</span>
-          </Link>
-        )
-      })}
-    </nav>
+    <>
+      <nav className="pestanas">
+        {PESTANAS.map((pestana) => {
+          const activa = esActiva(pestana, pathname)
+          return (
+            <Link
+              key={pestana.destino}
+              to={pestana.destino}
+              onClick={(evento) => {
+                if (!haySinGuardar()) return
+                evento.preventDefault()
+                setDestino(pestana.destino)
+              }}
+              className={activa ? 'pestana activa' : 'pestana'}
+              aria-current={activa ? 'page' : undefined}
+            >
+              <Icono nombre={pestana.icono} />
+              <span>{pestana.nombre}</span>
+            </Link>
+          )
+        })}
+      </nav>
+      {destino !== null && (
+        <Dialogo
+          titulo="¿Descartar los cambios?"
+          cuerpo="Lo que has cambiado en esta pantalla no se guardará."
+          confirmar="Descartar"
+          cancelar="Seguir editando"
+          peligro
+          alConfirmar={async () => {
+            setDestino(null)
+            navegar(destino)
+          }}
+          alCancelar={() => setDestino(null)}
+        />
+      )}
+    </>
   )
 }

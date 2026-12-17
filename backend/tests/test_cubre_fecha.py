@@ -35,6 +35,8 @@ from tests.semana import (
     MIERCOLES_23,
     VIERNES_18,
     con_una_serie,
+    hecha,
+    seguimiento,
     sesion,
 )
 
@@ -286,6 +288,7 @@ def test_una_sesion_de_otra_rutina_suelta_el_dia_pero_se_queda_en_el_historial(
 ):
     """Una sesión que retiene un día cuyo plan ya es otra rutina no lo cuenta. Se
     monta directamente en la base: con la API, el plan de un día pasado ya no cambia.
+    El de un día que no ha llegado sí, en el test siguiente.
     """
     antigua = sesion(cliente, MARTES_15, ppl["Leg"]).json()["id"]
     con_una_serie(cliente, grupo_muscular_id, antigua)
@@ -298,6 +301,28 @@ def test_una_sesion_de_otra_rutina_suelta_el_dia_pero_se_queda_en_el_historial(
     antigua = cliente.get(f"/entrenamientos/{antigua}").json()
     assert antigua["cubre_fecha"] is None
     assert len(antigua["series"]) == 1
+
+
+def test_un_dia_adelantado_que_el_programa_nuevo_cambia_de_rutina_se_puede_entrenar(
+    cliente, ppl, grupo_muscular_id, hoy_es
+):
+    """El Leg del viernes se hizo el martes, y hoy se activa otro programa con Push los
+    viernes: la sesión del martes deja de contar, pero sigue reteniendo el viernes. Al
+    llegar, el Push se empieza igual y cuenta; el Leg se queda en el historial con sus
+    series y sin día. Sin soltarlo, la unicidad de `cubre_fecha` daría un 500.
+    """
+    adelantada = hecha(cliente, grupo_muscular_id, MARTES_15, ppl["Leg"], cubre_fecha=VIERNES_18)
+    crear_programa(cliente, "Otro", [(5, ppl["Push"])], activar=True)
+    assert seguimiento(cliente, VIERNES_18)[VIERNES_18]["estado"] == "proximo"
+    hoy_es(VIERNES_18)
+
+    respuesta = sesion(cliente, VIERNES_18, ppl["Push"], cubre_fecha=VIERNES_18)
+
+    assert respuesta.status_code == 201, respuesta.text
+    viernes = seguimiento(cliente, VIERNES_18)[VIERNES_18]
+    assert viernes["cubierto_por"]["entrenamiento_id"] == respuesta.json()["id"]
+    antigua = cliente.get(f"/entrenamientos/{adelantada}").json()
+    assert (antigua["cubre_fecha"], len(antigua["series"])) == (None, 1)
 
 
 # --- Corregir la fecha (PUT) ---------------------------------------------

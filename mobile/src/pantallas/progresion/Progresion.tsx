@@ -80,7 +80,17 @@ export function Progresion() {
   const [elegido, setElegido] = useState<number | null>(null)
   const [todas, setTodas] = useState(false)
 
+  // Al volver a esta pantalla se lee de nuevo: se queda montada debajo, y lo que se abre encima
+  // puede haber cambiado una sesión.
+  useFocusEffect(
+    useCallback(() => {
+      setLectura((n) => n + 1)
+    }, []),
+  )
+
   useEffect(() => {
+    // La primera lectura la pide `useFocusEffect` al montarse; sin esto se leería dos veces.
+    if (lectura === 0) return
     let vigente = true
     Promise.all([api.ejercicio(id), api.historialDeEjercicio(id, { limite: 500 })])
       .then(([datosEjercicio, historial]) => {

@@ -163,18 +163,34 @@ export function resolverDias(
   return plan
 }
 
-export function buscarExcepcion(
-  ctx: Contexto,
-  fecha: string,
-): { id: number; fecha: string; rutina_id: number | null } | undefined {
-  return ctx.bd.una('SELECT id, fecha, rutina_id FROM excepciones_del_plan WHERE fecha = ?', fecha)
+export interface FilaExcepcion {
+  id: number
+  fecha: string
+  rutina_id: number | null
+  created_at: string
+  updated_at: string
 }
 
-/** Cambia a mano lo que toca un día: lo actualiza si ya estaba cambiado. */
-export function ponerExcepcion(ctx: Contexto, fecha: string, rutinaId: number | null): void {
+export function buscarExcepcion(ctx: Contexto, fecha: string): FilaExcepcion | undefined {
+  return ctx.bd.una('SELECT * FROM excepciones_del_plan WHERE fecha = ?', fecha)
+}
+
+/**
+ * Cambia a mano lo que toca un día: lo actualiza si ya estaba cambiado.
+ *
+ * `cuando` lo manda `intercambiar`: el instante de la sesión que se empieza, que queda como
+ * marca de que el día lo cambió ese intercambio (ver `diasIntercambiados`). Por eso se pone
+ * aunque la rutina no cambie.
+ */
+export function ponerExcepcion(
+  ctx: Contexto,
+  fecha: string,
+  rutinaId: number | null,
+  cuando?: string,
+): void {
   const excepcion = buscarExcepcion(ctx, fecha)
   if (excepcion === undefined) {
-    const ahora = ctx.reloj.ahora()
+    const ahora = cuando ?? ctx.reloj.ahora()
     ctx.bd.ejecutar(
       'INSERT INTO excepciones_del_plan (fecha, rutina_id, created_at, updated_at)' +
         ' VALUES (?, ?, ?, ?)',
@@ -182,6 +198,13 @@ export function ponerExcepcion(ctx: Contexto, fecha: string, rutinaId: number | 
       rutinaId,
       ahora,
       ahora,
+    )
+  } else if (cuando !== undefined) {
+    ctx.bd.ejecutar(
+      'UPDATE excepciones_del_plan SET rutina_id = ?, updated_at = ? WHERE id = ?',
+      rutinaId,
+      cuando,
+      excepcion.id,
     )
   } else if (excepcion.rutina_id !== rutinaId) {
     ctx.bd.ejecutar(

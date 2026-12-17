@@ -21,6 +21,7 @@ import type { Ejercicio, GrupoMuscular } from '../../logica/tipos'
 import { api } from '../../plataforma/api'
 import { RADIO, RADIO_PEQUENO, useColores, type Colores } from '../../tema'
 import { fechaCompleta } from '../../utiles/fechas'
+import { useAlSalirDeLaPestana } from '../../utiles/pestanas'
 import { TODOS_LOS_GRUPOS } from '../programas/DesplegableDeGrupo'
 import { HojaDeGrupos } from './HojaDeGrupos'
 
@@ -59,6 +60,18 @@ export function Biblioteca() {
   const [verOcultos, setVerOcultos] = useState(false)
   const [eligiendoGrupo, setEligiendoGrupo] = useState(false)
   const [lectura, setLectura] = useState(0)
+
+  // Al volver de otra pestaña, sin buscar ni filtrar, como en la web. Al volver de la ficha de un
+  // ejercicio, como se dejó.
+  useAlSalirDeLaPestana(
+    'ejercicios',
+    useCallback(() => {
+      setTexto('')
+      setOrigen('todos')
+      setGrupo(null)
+      setVerOcultos(false)
+    }, []),
+  )
 
   useFocusEffect(
     useCallback(() => {
@@ -155,7 +168,13 @@ export function Biblioteca() {
                   onPress={() => setOrigen(opcion.clave)}
                   style={[e.opcion, activa && e.opcionActiva]}
                 >
-                  <Text style={[e.opcionTexto, activa && { color: c.acento }]}>{opcion.texto}</Text>
+                  <Text
+                    // Con la letra grande de Android, «Predefinidos» se partía en dos líneas.
+                    maxFontSizeMultiplier={1}
+                    style={[e.opcionTexto, activa && { color: c.acento }]}
+                  >
+                    {opcion.texto}
+                  </Text>
                 </Pressable>
               )
             })}

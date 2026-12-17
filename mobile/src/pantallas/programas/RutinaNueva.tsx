@@ -26,6 +26,7 @@ import { esDelCampo, textoDelFallo } from '../../logica/api'
 import type { DiaSemana } from '../../logica/tipos'
 import { api } from '../../plataforma/api'
 import { RADIO, useColores, type Colores } from '../../tema'
+import { useSinGuardar } from '../../utiles/sinGuardar'
 import { lineaDeAlternativas, NOMBRES_DE_LOS_DIAS, objetivo } from '../../utiles/textos'
 import {
   guardarBorrador,
@@ -81,6 +82,7 @@ export function RutinaNueva() {
   const [arrastrando, setArrastrando] = useState(false)
   const [descartando, setDescartando] = useState(false)
   const escrita = hayAlgoEnLaRutina(borrador)
+  useSinGuardar(escrita)
 
   // Con algo escrito, el atrás de Android pregunta antes de tirarla, como la flecha (decisión
   // del autor). El borrador del programa que la espera no se toca: se vuelve a él como estaba.

@@ -155,9 +155,20 @@ export function FormularioDeSerie({
   )
   const [segundos, setSegundos] = useState(semilla?.duracion_s ?? 0)
   // La distancia, tal y como se teclea: en la unidad elegida, vacía si no se apuntó.
-  const [distancia, setDistancia] = useState(
-    semilla?.distancia_m ? numeroLegible(enUnidadDeDistancia(semilla.distancia_m), 2) : '',
-  )
+  const distanciaSembrada = semilla?.distancia_m ?? null
+  const textoDistanciaInicial = distanciaSembrada
+    ? numeroLegible(enUnidadDeDistancia(distanciaSembrada), 2)
+    : ''
+  const [distancia, setDistancia] = useState(textoDistanciaInicial)
+  /**
+   * Lo tecleado en metros. Si el campo sigue como arrancó, la distancia guardada tal cual,
+   * como con el peso: en millas, 5000 m se leen «3,11» y volverían como 5005.
+   */
+  function distanciaEnMetros(valor: number): number {
+    return distanciaSembrada && distancia.trim() === textoDistanciaInicial
+      ? distanciaSembrada
+      : aMetros(valor)
+  }
   const [pesoCorporal, setPesoCorporal] = useState(
     inicialCorporal !== null ? pesoLegible(inicialCorporal) : '',
   )
@@ -177,7 +188,7 @@ export function FormularioDeSerie({
         peso: null,
         repeticiones: null,
         duracion_s: segundos,
-        distancia_m: distancia.trim() === '' || km === null ? null : aMetros(km),
+        distancia_m: distancia.trim() === '' || km === null ? null : distanciaEnMetros(km),
         peso_corporal: null,
       }
     }

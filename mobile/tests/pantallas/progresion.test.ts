@@ -227,6 +227,14 @@ describe('textos de corporal', () => {
     expect(total.cambio(0)).toBe('0 reps')
   })
 
+  // 25/3 − 22/3 da 1,0000000000000009: el singular se decide con la cifra que se escribe.
+  test('una_repeticion_mas_de_media_en_tres_series_va_en_singular', () => {
+    const tres = (a: number, b: number, c: number) =>
+      sesion({ repeticiones: a }, { repeticiones: b }, { repeticiones: c })
+    const media = medida('corporal', 'reps', [s])
+    expect(media.cambio(media.valor(tres(9, 8, 8)) - media.valor(tres(8, 7, 7)))).toBe('+1 rep')
+  })
+
   test('la_carga_es_la_mas_alta_y_las_series_sin_peso_cuentan_como_cero', () => {
     const carga = medida('corporal', 'carga', [s])
     expect(carga.valor(s)).toBe(10)

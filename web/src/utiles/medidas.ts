@@ -63,18 +63,17 @@ export function ritmoDeLaSerie(serie: Medidas): string | null {
  */
 export function serieLarga(tipo: TipoRegistro, serie: Medidas): string {
   const carga = kilos(serie)
-  const reps = serie.repeticiones
+  const cuantas = `${serie.repeticiones} ${serie.repeticiones === 1 ? 'rep' : 'reps'}`
   if (tipo === 'cardio') return tiempoYDistancia(serie)
   if (tipo === 'tiempo') {
     const tiempo = duracionLegible(serie.duracion_s ?? 0)
     return carga ? `${tiempo} con ${cargaLegible(carga)}` : tiempo
   }
   if (tipo === 'corporal') {
-    const cuantas = `${reps} reps`
     if (!carga) return cuantas
     return `${cargaLegible(carga)} de ${carga > 0 ? 'lastre' : 'ayuda'} × ${cuantas}`
   }
-  return `${pesoLegible(carga ?? 0)} ${unidad()} × ${reps} reps`
+  return `${pesoLegible(carga ?? 0)} ${unidad()} × ${cuantas}`
 }
 
 /**

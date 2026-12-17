@@ -9,6 +9,7 @@ import { Interruptor } from '../../componentes/Interruptor'
 import { FalloAlCargar } from '../../componentes/Proteccion'
 import { colorDelDia } from '../../utiles/colores'
 import { fechaCompleta, fechaEnFrase, hoy } from '../../utiles/fechas'
+import { useSinGuardar } from '../../utiles/sinGuardar'
 import { useVolver } from '../../utiles/volver'
 import '../historial/historial.css'
 import '../sesion/sesion.css'
@@ -115,6 +116,14 @@ export function Semana() {
   const [guardando, setGuardando] = useState(false)
   const [fallo, setFallo] = useState<string | null>(null)
   const [falloNombre, setFalloNombre] = useState<string | null>(null)
+  // Con algo cambiado y sin guardar, tocar una pestaña pregunta antes.
+  useSinGuardar(
+    editando &&
+      !!datos &&
+      !!dias &&
+      (nombre !== datos.programa.nombre ||
+        DIAS.some((dia) => (dias[dia]?.id ?? null) !== (diasDe(datos.programa)[dia]?.id ?? null))),
+  )
 
   // Antes que la lectura, que es la que recoge el borrador. La marca se quita para que
   // volver aquí desde una rutina nueva sí lo recoja.

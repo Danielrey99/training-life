@@ -4,6 +4,7 @@
  */
 import {
   cuentaDeEjercicios,
+  cuerpoDeCancelar,
   cuentaDeSeries,
   ejercicioInicial,
 } from '../../src/reglasDePantalla/sesion'
@@ -116,8 +117,19 @@ describe('ejercicioInicial', () => {
     expect(ejercicioInicial(hueco(principal, comodin), [serie(2), serie(1, 99)])).toBe(comodin)
   })
 
-  test('una_serie_de_un_ejercicio_que_ya_no_esta_en_el_hueco_se_ignora', () => {
-    expect(ejercicioInicial(hueco(principal, comodin), [serie(42)])).toBe(principal)
+  test('una_serie_de_un_ejercicio_que_ya_no_esta_en_el_hueco_sigue_siendo_de_ese_ejercicio', () => {
+    // Se quitó de la rutina a mitad de la sesión: con el principal, sus series parecerían de otro.
+    const quitada = serie(42)
+    expect(ejercicioInicial(hueco(principal, comodin), [quitada])).toBe(quitada.ejercicio)
+    // Manda la última serie del hueco, no las de otro hueco.
+    const ultima = serie(43)
+    expect(ejercicioInicial(hueco(principal, comodin), [quitada, ultima, serie(2, 99)])).toBe(
+      ultima.ejercicio,
+    )
+  })
+
+  test('si_la_ultima_serie_es_de_un_ejercicio_del_hueco_manda_el_del_hueco_aunque_haya_otras_quitadas', () => {
+    expect(ejercicioInicial(hueco(principal, comodin), [serie(42), serie(2)])).toBe(comodin)
   })
 
   test('con_el_principal_oculto_y_sin_series_arranca_el_primer_comodin_visible', () => {
@@ -147,5 +159,31 @@ describe('ejercicioInicial', () => {
     // ocultó, la sesión sigue abriéndose con él y no salta a un comodín.
     const oculto = ejercicio(1, true)
     expect(ejercicioInicial(hueco(oculto, comodin), [serie(1)])).toBe(oculto)
+  })
+})
+
+describe('cuerpoDeCancelar', () => {
+  const intercambio = {
+    fecha: '2026-09-18',
+    tocaba: { id: 1, nombre: 'Push', oculto_desde: null },
+  }
+
+  test.each([
+    [0, 'Se borrará la sesión, como si no la hubieras empezado.'],
+    [1, 'Se borrará la serie que llevas, como si no la hubieras empezado.'],
+    [3, 'Se borrarán las 3 series que llevas, como si no la hubieras empezado.'],
+  ])('sin_intercambio_con_%i_series', (series, texto) => {
+    expect(cuerpoDeCancelar(series, 'Leg', null)).toBe(texto)
+  })
+
+  test.each([
+    [0, 'Se borrará la sesión. Hoy tocaba Push, y lo cambiaste por el Leg del viernes.'],
+    [1, 'Se borrará la serie que llevas. Hoy tocaba Push, y lo cambiaste por el Leg del viernes.'],
+    [
+      3,
+      'Se borrarán las 3 series que llevas. Hoy tocaba Push, y lo cambiaste por el Leg del viernes.',
+    ],
+  ])('con_intercambio_y_%i_series', (series, texto) => {
+    expect(cuerpoDeCancelar(series, 'Leg', intercambio)).toBe(texto)
   })
 })

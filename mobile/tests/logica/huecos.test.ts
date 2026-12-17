@@ -15,6 +15,7 @@ import type { Bd } from '../../src/logica/bd/bd'
 import {
   ELEGIDO_YA_NO_EXISTE,
   alternativa,
+  borrar_del_hueco,
   crear_ejercicio,
   crear_rutina,
   cuantas_filas,
@@ -26,6 +27,7 @@ import {
   objetivo_de,
   ocultar_ejercicio,
   poner_orden,
+  serie_en,
 } from '../apoyo/ayudas'
 import { crearCliente, hoy, type ClienteDeTest as Cliente } from '../apoyo/cliente'
 import { ejercicio_predefinido_id, grupo_muscular_id } from '../apoyo/conftest'
@@ -653,6 +655,37 @@ test('intercambiar_no_toca_las_series', () => {
     [slot, press],
     [slot, fondos],
   ])
+})
+
+test('intercambiar_con_la_sesion_en_curso_deja_seguir_con_el_que_se_estaba_haciendo', () => {
+  // A mitad de la sesión, con una serie de Press, la rutina pasa a tener Fondos de principal y
+  // Press de alternativa. Se puede seguir con Press; pasar a Fondos sigue pidiendo borrar antes
+  // lo apuntado, aunque ahora sea el principal, y después vale.
+  const rutina = crear_rutina(cliente)
+  const [press, fondos] = [ejercicios.Press, ejercicios.Fondos]
+  const slot = hueco_creado(rutina, press, { alternativas: [fondos] }).id
+  const sesion = entrenar(cliente, hoy(), rutina).json().id
+  const apuntar = (ejercicio: number, numero: number) =>
+    serie_en(cliente, sesion, ejercicio, { numero, slot_id: slot })
+
+  expect(apuntar(press, 1).status_code).toBe(201)
+  expect(editar_hueco(rutina, slot, fondos, { alternativas: [press] }).status_code).toBe(200)
+
+  const segunda = apuntar(press, 2)
+  const de_fondos = apuntar(fondos, 3)
+
+  expect([segunda.status_code, segunda.text]).toEqual([201, segunda.text])
+  expect(de_fondos.status_code).toBe(409)
+  expect(de_fondos.json().detail).toBe(
+    'Esta sesión ya tiene las 2 series de «Press» en ese ejercicio de la rutina, y en cada' +
+      ' uno se hace un solo ejercicio por sesión. Borra antes esas series para apuntar' +
+      ' «Fondos».',
+  )
+  const borrar = borrar_del_hueco(cliente, sesion, slot)
+  expect([borrar.status_code, borrar.text]).toEqual([204, borrar.text])
+  expect(apuntar(fondos, 1).status_code).toBe(201)
+  const series = cliente.get(`/entrenamientos/${sesion}`).json().series
+  expect(series.map((s: any) => s.ejercicio.id)).toEqual([fondos])
 })
 
 test('al_intercambiar_el_principal_viejo_ocupa_el_sitio_de_la_alternativa_que_sube', () => {

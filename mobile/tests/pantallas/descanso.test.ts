@@ -51,6 +51,13 @@ describe('el tiempo que se ve', () => {
     expect(textoDelTiempo(deTresMinutos(), T0)).toBe('3:00')
   })
 
+  test('con_una_hora_de_un_instante_antes_de_empezar_no_enseña_mas_que_la_duracion', () => {
+    // La barra repinta con la hora de su último tic, que puede ser anterior a la serie: sin el
+    // tope saldría «3:01».
+    expect(textoDelTiempo(deTresMinutos(), T0 - 200)).toBe('3:00')
+    expect(progreso(deTresMinutos(), T0 - 200)).toBe(0)
+  })
+
   test('a_los_15_segundos_quedan_2_45', () => {
     expect(textoDelTiempo(deTresMinutos(), s(15))).toBe('2:45')
   })
@@ -363,6 +370,16 @@ describe('cambiar la duración (Aplicar)', () => {
     expect(fase(d, s(500))).toBe('pausa')
     expect(d.duracion).toBe(240)
     expect(d.restanteEnPausa).toBe(180_000)
+  })
+
+  test('en_pausa_mas_corta_que_lo_transcurrido_queda_hecho_sin_avisar', () => {
+    const d = cambiarDuracion(pausadoA(60), 30, s(500))
+    expect(fase(d, s(500))).toBe('hecho')
+    expect(hayQueAvisar(d, s(500))).toBe(false)
+    expect(d.duracion).toBe(30)
+    // El minuto que ya se llevaba al pausar, no los 500 s del reloj, y desde ahí sigue.
+    expect(textoDelTiempo(d, s(500))).toBe('1:00')
+    expect(textoDelTiempo(d, s(510))).toBe('1:10')
   })
 
   test('desde_hecho_con_tiempo_de_sobra_vuelve_a_marcha', () => {

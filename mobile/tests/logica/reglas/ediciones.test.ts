@@ -9,11 +9,13 @@
  */
 import { aCentesimas } from '../../../src/logica/reglas/centesimas'
 import {
+  avisoDeSeriesSinVer,
   cambiosDeSeries,
   diasQueCambian,
   mezclaEnHueco,
   motivoDeLaFecha,
   repartoDelOrden,
+  seriesSinVer,
   type SerieComparable,
 } from '../../../src/logica/reglas/ediciones'
 import { fechaEnTexto } from '../../../src/logica/reglas/fechas'
@@ -171,6 +173,31 @@ test('un_campo_ausente_y_uno_nulo_son_lo_mismo', () => {
   const pedida = sinVariante as SerieComparable
 
   expect(cambiosDeSeries(new Map([[1, guardada()]]), [pedida])).toEqual([[], [], [], []])
+})
+
+// --- seriesSinVer ----------------------------------------------------------------
+
+test.each([
+  ['falta una', [3, 5, 8], [3, 8], [5]],
+  ['no conocía ninguna', [3, 5], [], [3, 5]],
+  ['todas conocidas', [3, 5], [5, 3], []],
+  // Conocer una que no se borra (o que ya no existe) no quita ni añade nada.
+  ['conocida de más', [3], [3, 99], []],
+  ['nada que borrar', [], [1], []],
+])(
+  'series_sin_ver_da_las_que_se_borrarian_sin_conocerlas (%s)',
+  (_caso, aBorrar, conocidas, sinVer) => {
+    expect(seriesSinVer(aBorrar, conocidas)).toEqual(sinVer)
+  },
+)
+
+test('el_aviso_de_series_sin_ver_en_singular_y_plural', () => {
+  expect(avisoDeSeriesSinVer('Este día', 1, 'no se ha guardado nada.')).toBe(
+    'Este día tiene una serie que no salía en esta pantalla, así que no se ha guardado nada.',
+  )
+  expect(avisoDeSeriesSinVer('Esta sesión', 2, 'no se ha borrado.')).toBe(
+    'Esta sesión tiene 2 series que no salían en esta pantalla, así que no se ha borrado.',
+  )
 })
 
 // --- mezclaEnHueco ---------------------------------------------------------------

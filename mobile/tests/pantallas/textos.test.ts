@@ -20,6 +20,7 @@ import {
   diasCambiadosAMano,
   ejercicios,
   enumerar,
+  esDelHueco,
   lineaDeAlternativas,
   nombreDelDiaSemana,
   objetivo,
@@ -113,6 +114,14 @@ describe('el objetivo de cada ejercicio del hueco', () => {
     // Se quitó del hueco después de hacerlo: lo hecho se sigue viendo, sin objetivo.
     expect(objetivoDelEjercicio(hueco(), 99)).toBeNull()
     expect(seriesObjetivoDe(hueco(), 99)).toBe(4)
+  })
+})
+
+describe('esDelHueco', () => {
+  test('es_del_hueco_el_principal_y_las_alternativas_pero_no_uno_quitado', () => {
+    expect(esDelHueco(hueco(), 1)).toBe(true)
+    expect(esDelHueco(hueco(), 2)).toBe(true)
+    expect(esDelHueco(hueco(), 99)).toBe(false)
   })
 })
 

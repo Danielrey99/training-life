@@ -11,10 +11,25 @@
  * hoy ya hay sesión (antes de tocar el plan) → intercambio (puede dar el 409 de reubicar lo
  * adelantado) → el día que cuenta → 201.
  *
+ * Al final, deshacerlo al cancelar esa sesión: el aviso que dice si se puede
+ * (`GET /entrenamientos/{id}/aviso-de-borrado`) y el `DELETE` con `deshacer_intercambio`. La
+ * sesión y los dos días comparten instante, y esa marca no se ve en ningún sitio: si se pierde,
+ * solo lo notan estos tests.
+ *
  * Todos parten de la semana de `apoyo/semana.ts`: hoy es el miércoles 16 de septiembre de
  * 2026, con Push los lunes, Pull los miércoles y Leg los viernes.
  */
-import { cuantas_filas, dejar_planificado, todavia_no_ha_llegado } from '../apoyo/ayudas'
+import {
+  borrar_sesion,
+  cambiar_dias,
+  crear_ejercicio,
+  cuantas_filas,
+  dejar_planificado,
+  dias_cambiados,
+  hueco_para,
+  intercambio_que_se_ofrece,
+  todavia_no_ha_llegado,
+} from '../apoyo/ayudas'
 import { crearCliente, type Entorno, type RespuestaDeTest } from '../apoyo/cliente'
 import { grupo_muscular_id as grupoMuscular, ppl as montarPpl } from '../apoyo/conftest'
 import {
@@ -26,8 +41,11 @@ import {
   MARTES_15,
   SABADO_19,
   VIERNES_18,
+  con_una_serie,
   cubre,
   hecha as hechaEn,
+  seguimiento,
+  sesion as sesionEn,
   sin_dia_para_ella,
 } from '../apoyo/semana'
 
@@ -172,6 +190,37 @@ test('una_sesion_cancelada_de_hoy_se_borra_y_se_crea_la_nueva', () => {
   expect(respuesta.status_code).toBe(201)
   expect(cliente.get(`/entrenamientos/${cancelada}`).status_code).toBe(404)
   expect(lo_que_toca(HOY)).toEqual(['excepcion', 'Leg', false])
+})
+
+test('intercambiar_en_la_semana_que_cruza_de_año', () => {
+  // Hoy es el miércoles 30 de diciembre y el viernes es 1 de enero: es la misma semana, así
+  // que se intercambian. El Pull de hoy, hecho el lunes 28, pasa al 1 de enero, y en la
+  // constancia cada uno cuenta en el año de su día. El lunes 4 ya es de otra semana, y el
+  // aviso dice el año de las dos fechas.
+  const lunes = '2026-12-28'
+  const hoy = '2026-12-30'
+  const viernes = '2027-01-01'
+  entorno.reloj.fijar(hoy)
+  const adelantada = hecha(lunes, ppl.Pull, hoy)
+
+  const otra_semana = empezar_intercambiando(ppl.Push, '2027-01-04', { fecha: hoy, cubre: hoy })
+  const respuesta = empezar_intercambiando(ppl.Leg, viernes, { fecha: hoy, cubre: hoy })
+
+  expect([otra_semana.status_code, otra_semana.json().detail]).toEqual([
+    422,
+    'El lunes 4 de enero de 2027 ya es de otra semana. Solo se puede intercambiar con' +
+      ' un día de esta semana, hasta el domingo 3 de enero de 2027.',
+  ])
+  expect([respuesta.status_code, respuesta.text]).toEqual([201, respuesta.text])
+  expect(cubre(cliente, adelantada)).toBe(viernes)
+  expect(lo_que_toca(viernes)).toEqual(['excepcion', 'Pull', false])
+  entorno.reloj.fijar('2027-01-02')
+  const meses = (mes: string, indice: number) =>
+    cliente.get('/resumen', { params: { mes } }).json().constancia.meses[indice]
+  const diciembre = meses('2026-12', 11)
+  const enero = meses('2027-01', 0)
+  // La de hoy está sin series: pasada la medianoche es una sesión cancelada, no cuenta.
+  expect([diciembre.entrenados, enero.entrenados, enero.planificados]).toEqual([0, 1, 1])
 })
 
 // --- Errores de la petición: 422 y 404, sin tocar nada ---------------------
@@ -362,4 +411,319 @@ test('si_lo_del_otro_dia_ya_se_hizo_da_409_y_lo_deshace_todo', () => {
   expect(cliente.get(`/entrenamientos/${cancelada}`).status_code).toBe(200)
   expect(lo_que_toca(HOY)).toEqual(['programa', 'Pull', false])
   expect(lo_que_toca(VIERNES_18)).toEqual(['programa', 'Leg', false])
+})
+
+// --- El aviso: si al cancelar se puede volver a lo que tocaba -----------------
+
+/** La sesión de hoy empezada con *Intercambiar*; devuelve su id. */
+function intercambiada(rutina_id: number, otro: string): number {
+  const respuesta = empezar_intercambiando(rutina_id, otro)
+  expect([respuesta.status_code, respuesta.text]).toEqual([201, respuesta.text])
+  return respuesta.json().id
+}
+
+/** El intercambio del aviso: el otro día y lo que tocaba hoy. */
+function ofrece(fecha: string, rutina_id: number, nombre: string): any {
+  return { fecha, tocaba: { id: rutina_id, nombre, oculto_desde: null } }
+}
+
+/**
+ * La sesión con sus series, los días cambiados y lo que ofrece el aviso: para ver que un 409
+ * lo deja todo igual.
+ */
+function lo_guardado(sesion_id: number): unknown[] {
+  const respuesta = cliente.get(`/entrenamientos/${sesion_id}`)
+  expect(respuesta.status_code).toBe(200)
+  return [respuesta.json(), dias_cambiados(cliente), intercambio_que_se_ofrece(cliente, sesion_id)]
+}
+
+test('el_aviso_dice_con_que_dia_se_intercambio_y_que_tocaba_hoy', () => {
+  const sesion_id = intercambiada(ppl.Leg, VIERNES_18)
+
+  expect(intercambio_que_se_ofrece(cliente, sesion_id)).toEqual(
+    ofrece(VIERNES_18, ppl.Pull, 'Pull'),
+  )
+})
+
+test('una_sesion_sin_intercambio_no_ofrece_deshacer', () => {
+  const respuesta = sesionEn(cliente, HOY, ppl.Pull, HOY)
+  expect([respuesta.status_code, respuesta.text]).toEqual([201, respuesta.text])
+
+  expect(intercambio_que_se_ofrece(cliente, respuesta.json().id)).toBeNull()
+})
+
+test('los_mismos_dias_cambiados_a_mano_no_son_un_intercambio', () => {
+  // Poner en Planificar el Leg hoy y el Pull el viernes deja los mismos días que
+  // intercambiarlos, pero es algo planificado a propósito: cancelar la sesión no puede
+  // ofrecer quitarlo.
+  dejar_planificado(cliente, HOY, ppl.Leg)
+  dejar_planificado(cliente, VIERNES_18, ppl.Pull)
+
+  const respuesta = sesionEn(cliente, HOY, ppl.Leg, HOY)
+
+  expect([respuesta.status_code, respuesta.text]).toEqual([201, respuesta.text])
+  expect(intercambio_que_se_ofrece(cliente, respuesta.json().id)).toBeNull()
+})
+
+function _restablecer(fecha: string): void {
+  expect(cliente.delete(`/plan/excepciones/${fecha}`).status_code).toBe(204)
+}
+
+type Cambio = (sesion_id: number) => void
+
+const _cambiar_hoy: Cambio = () => {
+  // La sesión sigue a su rutina: sin otro Leg esta semana, cambiar hoy sería un 409.
+  dejar_planificado(cliente, JUEVES_17, ppl.Leg)
+  dejar_planificado(cliente, HOY, ppl.Push)
+}
+const _cambiar_el_otro: Cambio = () => dejar_planificado(cliente, VIERNES_18, ppl.Push)
+const _restablecer_el_otro: Cambio = () => _restablecer(VIERNES_18)
+const _restablecer_el_otro_y_ponerlo_igual: Cambio = () => {
+  _restablecer(VIERNES_18)
+  dejar_planificado(cliente, VIERNES_18, ppl.Pull)
+}
+const _editar_el_programa =
+  (dia_semana: number): Cambio =>
+  () => {
+    const [programa] = cliente.get('/programas').json()
+    const respuesta = cambiar_dias(cliente, programa.id, { [dia_semana]: ppl.Push })
+    expect([respuesta.status_code, respuesta.text]).toEqual([200, respuesta.text])
+  }
+const _borrar_rutina =
+  (nombre: string, modo: string): Cambio =>
+  () => {
+    expect(cliente.delete(`/rutinas/${ppl[nombre]}?modo=${modo}`).status_code).toBe(204)
+  }
+const _terminar: Cambio = (sesion_id) => {
+  expect(cliente.post(`/entrenamientos/${sesion_id}/terminar`).status_code).toBe(200)
+}
+const _pasar_al_dia_siguiente: Cambio = () => entorno.reloj.fijar(JUEVES_17)
+
+test.each([
+  ['hoy-cambiado-a-mano', null, _cambiar_hoy],
+  ['el-otro-dia-cambiado-a-mano', null, _cambiar_el_otro],
+  ['el-otro-dia-restablecido', null, _restablecer_el_otro],
+  ['el-otro-dia-restablecido-y-puesto-igual', null, _restablecer_el_otro_y_ponerlo_igual],
+  ['programa-editado-hoy', null, _editar_el_programa(3)],
+  ['programa-editado-el-otro-dia', null, _editar_el_programa(5)],
+  ['rutina-de-antes-oculta', null, _borrar_rutina('Pull', 'ocultar')],
+  // Puesta a mano no la quita el programa: sin mirarlo, hoy volvería a una oculta.
+  ['rutina-de-antes-a-mano-y-oculta', 'Push', _borrar_rutina('Push', 'ocultar')],
+  ['rutina-de-antes-borrada', null, _borrar_rutina('Pull', 'definitivo')],
+  ['sesion-terminada', null, _terminar],
+  ['al-dia-siguiente', null, _pasar_al_dia_siguiente],
+] as [string, string | null, Cambio][])(
+  'si_algo_cambia_despues_ya_no_se_ofrece_deshacer (%s)',
+  (_id, hoy_a_mano, cambiar) => {
+    if (hoy_a_mano !== null) dejar_planificado(cliente, HOY, ppl[hoy_a_mano])
+    const sesion_id = intercambiada(ppl.Leg, VIERNES_18)
+    con_una_serie(cliente, grupo_muscular_id, sesion_id)
+    expect(intercambio_que_se_ofrece(cliente, sesion_id)).not.toBeNull()
+
+    cambiar(sesion_id)
+
+    expect(intercambio_que_se_ofrece(cliente, sesion_id)).toBeNull()
+  },
+)
+
+test.each([
+  ['cambiado-a-mano', false],
+  ['rutina-oculta', true],
+])('si_hoy_era_descanso_no_se_ofrece_deshacer (%s)', (_id, oculta) => {
+  // Hoy no tocaba nada, porque se cambió a descanso o porque su rutina está oculta: no hay
+  // ninguna rutina a la que volver.
+  if (oculta) {
+    expect(cliente.delete(`/rutinas/${ppl.Pull}?modo=ocultar`).status_code).toBe(204)
+  } else {
+    dejar_planificado(cliente, HOY, null)
+  }
+
+  const sesion_id = intercambiada(ppl.Leg, VIERNES_18)
+
+  expect(intercambio_que_se_ofrece(cliente, sesion_id)).toBeNull()
+})
+
+test('si_otra_sesion_cuenta_el_otro_dia_no_se_ofrece_deshacer', () => {
+  // El Pull de hoy se hizo el lunes y el intercambio lo llevó al viernes: ese día ya está
+  // hecho.
+  const adelantada = hecha(LUNES_14, ppl.Pull, HOY)
+
+  const sesion_id = intercambiada(ppl.Leg, VIERNES_18)
+
+  expect(cubre(cliente, adelantada)).toBe(VIERNES_18)
+  expect(intercambio_que_se_ofrece(cliente, sesion_id)).toBeNull()
+})
+
+test('una_cancelada_que_retiene_el_otro_dia_no_impide_deshacer', () => {
+  // Una sesión del martes sin series, pero con nota, sigue apuntando al viernes sin contarlo.
+  // No estorba, y al deshacer se queda como estaba.
+  const respuesta = cliente.post('/entrenamientos', {
+    json: {
+      rutina_id: ppl.Leg,
+      fecha: MARTES_15,
+      cubre_fecha: VIERNES_18,
+      notas: 'Me dolía la rodilla',
+    },
+  })
+  expect([respuesta.status_code, respuesta.text]).toEqual([201, respuesta.text])
+  const cancelada = respuesta.json()
+
+  const sesion_id = intercambiada(ppl.Leg, VIERNES_18)
+
+  expect(cubre(cliente, cancelada.id)).toBe(VIERNES_18)
+  expect(intercambio_que_se_ofrece(cliente, sesion_id)).toEqual(
+    ofrece(VIERNES_18, ppl.Pull, 'Pull'),
+  )
+  expect(borrar_sesion(cliente, sesion_id, null, true).status_code).toBe(204)
+  expect(dias_cambiados(cliente)).toEqual([])
+  expect(cliente.get(`/entrenamientos/${cancelada.id}`).json()).toEqual(cancelada)
+})
+
+test('el_aviso_de_una_sesion_que_no_existe_da_404', () => {
+  const respuesta = cliente.get('/entrenamientos/999/aviso-de-borrado')
+
+  expect(respuesta.status_code).toBe(404)
+  expect(respuesta.json().detail).toBe(
+    'Esta sesión ya no existe. Puede que la hayas cancelado o borrado.',
+  )
+})
+
+// --- Cancelar deshaciendo el intercambio -------------------------------------
+
+test('cancelar_deshaciendo_devuelve_los_dos_dias_al_programa', () => {
+  // La pantalla de hoy queda exactamente como antes de intercambiar, también con el viernes
+  // otra vez entre lo que ofrece.
+  hueco_para(cliente, ppl.Leg, crear_ejercicio(cliente, grupo_muscular_id))
+  const antes = cliente.get('/plan/hoy').json()
+  expect(antes.ofrecidas.map((o: any) => [o.accion, o.rutina.nombre, o.fecha])).toEqual([
+    ['intercambiar', 'Leg', VIERNES_18],
+  ])
+  const sesion_id = intercambiada(ppl.Leg, VIERNES_18)
+  con_una_serie(cliente, grupo_muscular_id, sesion_id)
+
+  const respuesta = borrar_sesion(cliente, sesion_id, null, true)
+
+  expect([respuesta.status_code, respuesta.text]).toEqual([204, respuesta.text])
+  expect(cliente.get(`/entrenamientos/${sesion_id}`).status_code).toBe(404)
+  expect(dias_cambiados(cliente)).toEqual([])
+  expect(cliente.get('/plan/hoy').json()).toEqual(antes)
+})
+
+test('cancelar_sin_deshacer_deja_los_dias_cambiados', () => {
+  const sesion_id = intercambiada(ppl.Leg, VIERNES_18)
+
+  expect(borrar_sesion(cliente, sesion_id).status_code).toBe(204)
+
+  expect(cliente.get(`/entrenamientos/${sesion_id}`).status_code).toBe(404)
+  expect(dias_cambiados(cliente)).toEqual([
+    [HOY, 'Leg'],
+    [VIERNES_18, 'Pull'],
+  ])
+})
+
+test.each([
+  ['hoy', { [HOY]: 'Push' }, 'Leg', VIERNES_18, 'Push'],
+  ['el-otro', { [SABADO_19]: 'Push' }, 'Push', SABADO_19, 'Pull'],
+  ['los-dos', { [HOY]: 'Push', [SABADO_19]: 'Leg' }, 'Leg', SABADO_19, 'Push'],
+] as [string, Record<string, string>, string, string, string][])(
+  'deshacer_devuelve_los_dias_que_ya_estaban_cambiados_a_mano (%s)',
+  (_id, a_mano, rutina, otro, tocaba) => {
+    // El día que ya estaba cambiado recupera lo que se le puso a mano, no lo del programa; el
+    // que no lo estaba vuelve al programa.
+    for (const [fecha, nombre] of Object.entries(a_mano)) {
+      dejar_planificado(cliente, fecha, ppl[nombre])
+    }
+    const estado = () => [dias_cambiados(cliente), lo_que_toca(HOY), lo_que_toca(otro)]
+    const antes = estado()
+    const sesion_id = intercambiada(ppl[rutina], otro)
+    expect(intercambio_que_se_ofrece(cliente, sesion_id)).toEqual(ofrece(otro, ppl[tocaba], tocaba))
+
+    const respuesta = borrar_sesion(cliente, sesion_id, null, true)
+
+    expect([respuesta.status_code, respuesta.text]).toEqual([204, respuesta.text])
+    expect(estado()).toEqual(antes)
+  },
+)
+
+test.each([
+  ['otro-dia', 'Push', SABADO_19],
+  ['el-mismo-dia', 'Pull', VIERNES_18],
+])('deshacer_un_segundo_intercambio_vuelve_al_primero (%s)', (_id, rutina, otro) => {
+  // Se trae el Leg del viernes y se cancela dejándolo; después se intercambia hoy otra vez,
+  // con otro día o con el mismo. Deshacer vuelve al Leg, no al Pull del programa.
+  dejar_planificado(cliente, SABADO_19, ppl.Push)
+  const primera = intercambiada(ppl.Leg, VIERNES_18)
+  expect(borrar_sesion(cliente, primera).status_code).toBe(204)
+  const tras_la_primera = dias_cambiados(cliente)
+  const segunda = intercambiada(ppl[rutina], otro)
+  expect(dias_cambiados(cliente)).not.toEqual(tras_la_primera)
+  expect(intercambio_que_se_ofrece(cliente, segunda)).toEqual(ofrece(otro, ppl.Leg, 'Leg'))
+
+  const respuesta = borrar_sesion(cliente, segunda, null, true)
+
+  expect([respuesta.status_code, respuesta.text]).toEqual([204, respuesta.text])
+  expect(dias_cambiados(cliente)).toEqual(tras_la_primera)
+})
+
+test('deshacer_con_una_serie_sin_ver_da_409_y_no_cambia_nada', () => {
+  // La pantalla no enseñaba la serie: ni se borra la sesión ni se tocan los días, y al volver
+  // a pulsar se sigue pudiendo deshacer.
+  const sesion_id = intercambiada(ppl.Leg, VIERNES_18)
+  con_una_serie(cliente, grupo_muscular_id, sesion_id)
+  const antes = lo_guardado(sesion_id)
+  expect((antes[0] as any).series).toHaveLength(1)
+  expect(antes[2]).not.toBeNull()
+
+  const respuesta = borrar_sesion(cliente, sesion_id, [], true)
+
+  expect([respuesta.status_code, respuesta.text]).toEqual([409, respuesta.text])
+  expect(respuesta.json().detail).toEqual({
+    mensaje:
+      'Esta sesión tiene una serie que no salía en esta pantalla, así que no se ha' +
+      ' borrado. Revisa las series y vuelve a intentarlo.',
+    campo: 'series',
+  })
+  expect(lo_guardado(sesion_id)).toEqual(antes)
+})
+
+test.each([['sin-intercambio'], ['el-otro-dia-cambiado'], ['el-otro-dia-hecho']])(
+  'deshacer_lo_que_ya_no_se_puede_da_409_y_no_borra_la_sesion (%s)',
+  (caso) => {
+    let sesion_id: number
+    if (caso === 'sin-intercambio') {
+      sesion_id = sesionEn(cliente, HOY, ppl.Pull, HOY).json().id
+    } else {
+      if (caso === 'el-otro-dia-hecho') hecha(LUNES_14, ppl.Pull, HOY)
+      sesion_id = intercambiada(ppl.Leg, VIERNES_18)
+      if (caso === 'el-otro-dia-cambiado') dejar_planificado(cliente, VIERNES_18, ppl.Push)
+    }
+    con_una_serie(cliente, grupo_muscular_id, sesion_id)
+    const antes = [lo_guardado(sesion_id), seguimiento(cliente, LUNES_14, DOMINGO_20)]
+
+    const respuesta = borrar_sesion(cliente, sesion_id, null, true)
+
+    expect([respuesta.status_code, respuesta.text]).toEqual([409, respuesta.text])
+    expect(respuesta.json().detail).toEqual({
+      mensaje:
+        'No se ha borrado nada, porque esos días han cambiado. Vuelve a pulsar Cancelar sesión.',
+      campo: 'intercambio',
+    })
+    expect([lo_guardado(sesion_id), seguimiento(cliente, LUNES_14, DOMINGO_20)]).toEqual(antes)
+  },
+)
+
+test('deshacer_no_mueve_lo_adelantado_de_otros_dias', () => {
+  // El sábado se puso otro Leg y se adelantó el martes. Intercambiar el Leg del viernes y
+  // deshacerlo no toca esa sesión: sigue contando el sábado, aunque el viernes vuelva a quedar
+  // libre con su misma rutina y vaya antes.
+  dejar_planificado(cliente, SABADO_19, ppl.Leg)
+  const adelantada = hecha(MARTES_15, ppl.Leg, SABADO_19)
+  const antes = seguimiento(cliente, LUNES_14, DOMINGO_20)
+  const sesion_id = intercambiada(ppl.Leg, VIERNES_18)
+
+  const respuesta = borrar_sesion(cliente, sesion_id, null, true)
+
+  expect([respuesta.status_code, respuesta.text]).toEqual([204, respuesta.text])
+  expect(cubre(cliente, adelantada)).toBe(SABADO_19)
+  expect(seguimiento(cliente, LUNES_14, DOMINGO_20)).toEqual(antes)
 })

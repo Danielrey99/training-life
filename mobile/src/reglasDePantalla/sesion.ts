@@ -3,7 +3,8 @@
  * hueco y cómo se dicen las series y los ejercicios que se llevan. Vienen de `web/src/paginas/sesion/Sesion.tsx`
  * y están aparte para poder probarlas sin React Native.
  */
-import type { Ejercicio, HuecoDeRutina, Serie } from '../logica/tipos'
+import type { Ejercicio, HuecoDeRutina, Intercambio, Serie } from '../logica/tipos'
+import { nombreDelDia } from '../utiles/fechas'
 
 /**
  * «12/21 series»: las apuntadas sobre la suma de las series del objetivo de cada ejercicio,
@@ -33,5 +34,32 @@ export function ejercicioInicial(hueco: HuecoDeRutina, series: Serie[]): Ejercic
   ]
   const ultima = series.filter((serie) => serie.slot_id === hueco.id).at(-1)
   const deHoy = opciones.find((ejercicio) => ejercicio.id === ultima?.ejercicio_id)
-  return deHoy ?? opciones.find((ejercicio) => ejercicio.oculto_desde === null) ?? null
+  // El de una serie que ya no está en el hueco (se quitó de la rutina a mitad de la sesión)
+  // sigue siendo el suyo: con el principal, sus series parecerían de otro ejercicio.
+  return (
+    deHoy ??
+    ultima?.ejercicio ??
+    opciones.find((ejercicio) => ejercicio.oculto_desde === null) ??
+    null
+  )
+}
+
+/**
+ * Qué dice el diálogo de *Cancelar sesión*. Empezada con *Intercambiar*, recuerda el cambio,
+ * porque los botones preguntan si deshacerlo (decisión del autor, 17-12-2026: en dos líneas).
+ */
+export function cuerpoDeCancelar(
+  series: number,
+  rutina: string,
+  intercambio: Intercambio | null,
+): string {
+  const borrado =
+    series === 0
+      ? 'Se borrará la sesión'
+      : series === 1
+        ? 'Se borrará la serie que llevas'
+        : `Se borrarán las ${series} series que llevas`
+  if (intercambio === null) return `${borrado}, como si no la hubieras empezado.`
+  const dia = nombreDelDia(intercambio.fecha)
+  return `${borrado}. Hoy tocaba ${intercambio.tocaba.nombre}, y lo cambiaste por el ${rutina} del ${dia}.`
 }

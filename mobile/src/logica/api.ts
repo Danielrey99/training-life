@@ -11,6 +11,7 @@
 import type {
   AvisoDeRestablecer,
   AvisoDeBorrarEjercicio,
+  AvisoDeBorrarEntrenamiento,
   AvisoDeBorrarHueco,
   AvisoDeBorrarRutina,
   CambiosDeHueco,
@@ -94,7 +95,10 @@ export function textoDelFallo(fallo: unknown): string {
 }
 
 /** Si el fallo es de ese campo del formulario: el aviso va bajo él, no arriba. */
-export function esDelCampo(fallo: unknown, campo: 'fecha' | 'nombre'): fallo is ErrorDeApi {
+export function esDelCampo(
+  fallo: unknown,
+  campo: 'fecha' | 'nombre' | 'series',
+): fallo is ErrorDeApi {
   return (
     fallo instanceof ErrorDeApi && (fallo.detalle as { campo?: string } | null)?.campo === campo
   )
@@ -241,8 +245,19 @@ export function crearApi(ctx: Contexto) {
       peticion<Entrenamiento>(`/entrenamientos/${id}`, conCuerpo('PUT', datos)),
     terminarEntrenamiento: (id: number) =>
       peticion<Entrenamiento>(`/entrenamientos/${id}/terminar`, conCuerpo('POST')),
-    /** *Cancelar sesión*: se lleva la sesión y sus series, como si no se hubiera empezado. */
-    borrarEntrenamiento: (id: number) => peticion<void>(`/entrenamientos/${id}`, BORRAR),
+    /** Si se empezó intercambiando y se puede deshacer, para preguntarlo al cancelar. */
+    avisoDeBorrarEntrenamiento: (id: number) =>
+      peticion<AvisoDeBorrarEntrenamiento>(`/entrenamientos/${id}/aviso-de-borrado`),
+    /**
+     * *Cancelar sesión*: se lleva la sesión y sus series, como si no se hubiera empezado.
+     * `conocidas`: los ids de las que enseña la pantalla; si tiene otra, 409 y no se borra.
+     * Con `deshacerIntercambio`, además devuelve a su sitio los días intercambiados.
+     */
+    borrarEntrenamiento: (id: number, conocidas: number[], deshacerIntercambio = false) =>
+      peticion<void>(
+        `/entrenamientos/${id}${consulta({ conocidas: conocidas.join(','), deshacer_intercambio: deshacerIntercambio })}`,
+        BORRAR,
+      ),
     /**
      * Salir de la sesión de un día pasado sin apuntar nada: la borra solo si sigue sin
      * series (si no, 409), para no perder una que se estuviera guardando.
@@ -260,9 +275,9 @@ export function crearApi(ctx: Contexto) {
     borrarSerie: (entrenamientoId: number, serieId: number) =>
       peticion<void>(`/entrenamientos/${entrenamientoId}/series/${serieId}`, BORRAR),
     /** Todas las series de un ejercicio de la rutina en la sesión, de una vez: cambiar de ejercicio. */
-    borrarSeriesDelHueco: (entrenamientoId: number, huecoId: number) =>
+    borrarSeriesDelHueco: (entrenamientoId: number, huecoId: number, conocidas: number[]) =>
       peticion<void>(
-        `/entrenamientos/${entrenamientoId}/series${consulta({ slot_id: huecoId })}`,
+        `/entrenamientos/${entrenamientoId}/series${consulta({ slot_id: huecoId, conocidas: conocidas.join(',') })}`,
         BORRAR,
       ),
 

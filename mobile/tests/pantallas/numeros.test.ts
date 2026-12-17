@@ -66,6 +66,12 @@ describe('pesos', () => {
     cambiarAjustes({ unidad: 'lb' })
     expect(pesoLegible(aKilos(135))).toBe('135')
     expect(pesoLegible(aKilos(225.5))).toBe('225,5')
+    // Y con cualquiera, de décima en décima hasta 1000 lb.
+    const otros: number[] = []
+    for (let decimas = 0; decimas <= 10_000; decimas++) {
+      if (leerNumero(pesoLegible(aKilos(decimas / 10))) !== decimas / 10) otros.push(decimas / 10)
+    }
+    expect(otros).toEqual([])
   })
 
   test.each([
@@ -169,6 +175,13 @@ describe('distancias', () => {
     expect(distanciaLegible(aMetros(5.2))).toBe('5,2 km')
     cambiarAjustes({ distancia: 'mi' })
     expect(distanciaLegible(aMetros(3.1))).toBe('3,1 mi')
+    // Y con cualquiera, de centésima en centésima hasta 100 millas.
+    const otras: number[] = []
+    for (let centesimas = 1; centesimas <= 10_000; centesimas++) {
+      const millas = centesimas / 100
+      if (distanciaLegible(aMetros(millas)) !== `${numeroLegible(millas)} mi`) otras.push(millas)
+    }
+    expect(otras).toEqual([])
   })
 })
 

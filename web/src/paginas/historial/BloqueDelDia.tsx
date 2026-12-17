@@ -1,4 +1,4 @@
-import { objetivoDelEjercicio } from '../programas/textos'
+import { esDelHueco, objetivoDelEjercicio } from '../programas/textos'
 import { Link } from 'react-router-dom'
 
 import type { Ejercicio, HuecoDeRutina, Serie, SesionHistorial } from '../../api/tipos'
@@ -84,10 +84,13 @@ export function BloqueDelDia({
   const { hueco, series, ejercicio } = bloque
   const vacio = series.length === 0
   const principal = hueco.ejercicio_principal
-  const esComodin = principal.id !== ejercicio.id
+  // Uno que se quitó de la rutina después de hacerlo: ni es alternativa ni admite más series
+  // (la API no lo acepta).
+  const quitado = !esDelHueco(hueco, ejercicio.id)
+  const esComodin = principal.id !== ejercicio.id && !quitado
   // Las series nuevas, solo en un hueco visible y con un ejercicio visible: el backend no
   // admite ninguna de las dos cosas ocultas.
-  const admiteNuevas = editando && !hueco.oculto_desde && !ejercicio.oculto_desde
+  const admiteNuevas = editando && !hueco.oculto_desde && !ejercicio.oculto_desde && !quitado
   const oculto = Boolean(hueco.oculto_desde || ejercicio.oculto_desde)
   const comodines = hueco.alternativas.map((alternativa) => alternativa.ejercicio)
   // La flecha sale si hay otro ejercicio visible al que cambiar, también con el de este día
@@ -239,7 +242,13 @@ export function BloqueDelDia({
           </button>
         ))}
 
-      {editando && ejercicio.oculto_desde && !hueco.oculto_desde && (
+      {editando && quitado && !hueco.oculto_desde && (
+        <p className="nota">
+          {ejercicio.nombre} ya no está en la rutina. Puedes corregir sus series, pero no apuntar
+          más. Si eliges otro ejercicio con la flecha, estas series se borrarán.
+        </p>
+      )}
+      {editando && ejercicio.oculto_desde && !quitado && !hueco.oculto_desde && (
         <p className="nota">
           {ejercicio.nombre} está oculto. Puedes corregir sus series, pero para apuntar más
           muéstralo desde la pestaña Ejercicios.

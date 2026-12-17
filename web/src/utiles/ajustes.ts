@@ -94,6 +94,14 @@ function leer(): Ajustes {
 let actuales = leer()
 const avisar = new Set<() => void>()
 
+// Otra pestaña ha cambiado los ajustes: se leen, o el siguiente cambio en esta los pisaría con
+// los que tenía (se guardan todos juntos).
+window.addEventListener('storage', (evento) => {
+  if (evento.key !== CLAVE && evento.key !== null) return
+  actuales = leer()
+  avisar.forEach((funcion) => funcion())
+})
+
 /** Los ajustes de ahora, para leerlos fuera de un componente (al formatear un peso). */
 export function ajustes(): Ajustes {
   return actuales

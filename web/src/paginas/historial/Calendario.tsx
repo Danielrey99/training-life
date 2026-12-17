@@ -9,12 +9,12 @@ import { colorDelDia, SIN_DIA } from '../../utiles/colores'
 import {
   fechaCompleta,
   finDeMes,
-  hoy as hoyLocal,
   inicioDeMes,
   mesDeLaUrl,
   sumarMeses,
   tituloDeMes,
 } from '../../utiles/fechas'
+import { useHoy } from '../../utiles/useHoy'
 import { HojaRegistrar } from './HojaRegistrar'
 import { MesConMarcas } from './MesConMarcas'
 import './historial.css'
@@ -50,7 +50,7 @@ function cifras(dias: DiaSeguimiento[]): Cifras {
 export function Calendario() {
   const navegar = useNavigate()
   const [parametros, setParametros] = useSearchParams()
-  const hoy = hoyLocal()
+  const hoy = useHoy()
   const mes = mesDeLaUrl(parametros.get('mes'), hoy)
 
   // Cada carga recuerda de qué mes es: al cambiar de mes, los datos del anterior no

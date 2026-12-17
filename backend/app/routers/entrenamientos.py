@@ -5,7 +5,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
-from app.ediciones import CAMPOS_DE_SERIE, cambios_de_series, mezcla_en_hueco, motivo_de_la_fecha
+from app.ediciones import (
+    CAMPOS_DE_SERIE,
+    aviso_de_series_sin_ver,
+    cambios_de_series,
+    mezcla_en_hueco,
+    motivo_de_la_fecha,
+    series_sin_ver,
+)
 from app.fechas import fecha_en_texto, hoy
 from app.medidas import validar_medidas
 from app.models import Ejercicio, Entrenamiento, RutinaSlot, Serie
@@ -13,17 +20,32 @@ from app.plan import DiaPlan, dias_del_plan
 from app.routers.ejercicios import obtener_ejercicio_legible, obtener_ejercicio_visible
 from app.routers.rutinas import obtener_rutina_visible
 from app.schemas import (
+    AvisoDeBorrarEntrenamientoOut,
     EntrenamientoCreate,
     EntrenamientoOut,
     EntrenamientoUpdate,
+    IntercambioOut,
     SerieCreate,
     SerieDelDia,
     SerieOut,
     SerieUpdate,
 )
-from app.seguimiento import cuenta, es_descartable, esta_cancelada, intercambiar, plazo, sumar
+from app.seguimiento import (
+    cuenta,
+    deshacer_intercambio as deshacer_el_intercambio,
+    dias_intercambiados,
+    es_descartable,
+    esta_cancelada,
+    intercambiar,
+    plazo,
+    sumar,
+)
 
 router = APIRouter(prefix="/entrenamientos", tags=["entrenamientos"])
+
+# `conocidas` en la consulta: ids separados por comas; vacío, ninguna. Con tope de cifras: `int`
+# falla con números de miles de ellas.
+LISTA_DE_IDS = r"^([0-9]{1,18}(,[0-9]{1,18})*)?$"
 
 
 # --- Entrenamientos ------------------------------------------------------
@@ -303,16 +325,19 @@ def crear_entrenamiento(
     # Primero todo lo que es un error de la petición (422), haya lo que haya en la
     # base; después lo que choca con otras sesiones, que puede borrar las canceladas.
     heredada = None
+    # Un solo instante para la sesión y los dos días: es lo que permite deshacerlo.
+    marca = {}
     if datos.intercambiar_con is not None:
+        marca = {"created_at": datetime.now(timezone.utc)}
         _validar_intercambio(db, datos)
         # Antes de tocar el plan: si hoy ya hay sesión, el plan se queda como está.
         heredada = _validar_dia_libre(db, datos.fecha)
-        intercambiar(db, datos.fecha, datos.intercambiar_con)
+        intercambiar(db, datos.fecha, datos.intercambiar_con, marca["created_at"])
     dia = _validar_cubre_fecha(db, datos) if datos.cubre_fecha else None
     heredada = _validar_dia_libre(db, datos.fecha) or heredada
     if dia is not None:
         _dejar_sitio_en(db, dia)
-    entrenamiento = Entrenamiento(**datos.model_dump(exclude={"intercambiar_con"}))
+    entrenamiento = Entrenamiento(**datos.model_dump(exclude={"intercambiar_con"}), **marca)
     # La nota de la cancelada que ocupaba el día, si la nueva no trae la suya.
     if entrenamiento.notas is None:
         entrenamiento.notas = heredada
@@ -358,8 +383,31 @@ def _validar_fecha_nueva(db: Session, entrenamiento: Entrenamiento, fecha: date)
     )
 
 
+def _ids(lista: str) -> set[int]:
+    """Los ids de una `LISTA_DE_IDS`."""
+    return {int(id_) for id_ in lista.split(",") if id_}
+
+
+def _exigir_conocidas(a_borrar: list[int], conocidas: set[int], donde: str, resultado: str) -> None:
+    """409 si se fuera a borrar una serie que la pantalla de quien borra no enseñaba. Va con
+    `campo` para que la pantalla sepa que tiene que releer sus series.
+    """
+    sin_ver = series_sin_ver(a_borrar, conocidas)
+    if sin_ver:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "mensaje": aviso_de_series_sin_ver(donde, len(sin_ver), resultado),
+                "campo": "series",
+            },
+        )
+
+
 def _validar_series_del_dia(
-    db: Session, entrenamiento: Entrenamiento, pedidas: list[SerieDelDia]
+    db: Session,
+    entrenamiento: Entrenamiento,
+    pedidas: list[SerieDelDia],
+    conocidas: list[int],
 ) -> tuple[list[Serie], list[SerieDelDia], list[SerieDelDia]]:
     """Las series de un día como deben quedar: cada una nueva o cambiada se valida como
     al apuntarla o corregirla una a una, y la que llega igual no (corregir sí, elegir
@@ -377,6 +425,13 @@ def _validar_series_del_dia(
             for id_, serie in guardadas.items()
         },
         [serie.model_dump() for serie in pedidas],
+    )
+    # Antes que las series: el borrador se hizo sobre una lista a la que le faltaba alguna.
+    _exigir_conocidas(
+        a_borrar,
+        set(conocidas),
+        "Este día",
+        "no se ha guardado nada. Revisa las series y vuelve a guardar.",
     )
     cambian = {serie["id"] for serie in a_cambiar}
     nuevas = [serie for serie in pedidas if serie.id is None]
@@ -452,7 +507,9 @@ def actualizar_entrenamiento(
     if mueve:
         _validar_fecha_nueva(db, entrenamiento, datos.fecha)
     if datos.series is not None:
-        a_borrar, cambiadas, nuevas = _validar_series_del_dia(db, entrenamiento, datos.series)
+        a_borrar, cambiadas, nuevas = _validar_series_del_dia(
+            db, entrenamiento, datos.series, datos.conocidas
+        )
     heredada = None
     if mueve:
         # Lo último: puede borrar una sesión cancelada que ocupe el día nuevo (y su
@@ -493,10 +550,28 @@ def terminar_entrenamiento(
     return entrenamiento
 
 
+@router.get("/{entrenamiento_id}/aviso-de-borrado", response_model=AvisoDeBorrarEntrenamientoOut)
+def aviso_de_borrar_entrenamiento(entrenamiento_id: int, db: Session = Depends(get_db)):
+    """Si la sesión se empezó con *Intercambiar* y todavía se puede deshacer, para ofrecerlo
+    al cancelarla. No va en la propia sesión: se lee al abrirla, y cuando se cancela el
+    plan puede haber cambiado.
+    """
+    dias = dias_intercambiados(db, _obtener_entrenamiento(db, entrenamiento_id))
+    if dias is None:
+        return AvisoDeBorrarEntrenamientoOut(intercambio=None)
+    _, de_otro = dias
+    # Lo que tocaba hoy es lo que ahora tiene el otro día.
+    return AvisoDeBorrarEntrenamientoOut(
+        intercambio=IntercambioOut(fecha=de_otro.fecha, tocaba=de_otro.rutina)
+    )
+
+
 @router.delete("/{entrenamiento_id}", status_code=status.HTTP_204_NO_CONTENT)
 def borrar_entrenamiento(
     entrenamiento_id: int,
     si_vacia: bool = False,
+    conocidas: str | None = Query(default=None, pattern=LISTA_DE_IDS),
+    deshacer_intercambio: bool = False,
     db: Session = Depends(get_db),
 ):
     """Borra un entrenamiento, con todas sus series (se van con él,
@@ -508,7 +583,17 @@ def borrar_entrenamiento(
     sesión de un día pasado sin apuntar nada. Si al salir aún se estaba guardando una
     serie o una nota, el 409 la protege en vez de borrarla sin avisar. Con nota, quien
     sale pregunta antes, y su *Borrar* usa el `DELETE` sin `si_vacia`.
+
+    Sin `si_vacia`, `conocidas` es obligatorio: los ids de las series que enseñaba la
+    pantalla. Si la sesión tiene otra, 409 y no se borra.
+
+    Con `deshacer_intercambio`, los dos días que se cambiaron al empezarla con
+    *Intercambiar* vuelven a como estaban, en la misma transacción. Si ya no se puede
+    (ver `dias_intercambiados`), 409 y no se borra nada.
     """
+    # Con la fila bloqueada: el CASCADE se llevaría también una serie que otra petición
+    # apuntara entre la comprobación y el borrado.
+    db.get(Entrenamiento, entrenamiento_id, with_for_update=True)
     entrenamiento = _obtener_entrenamiento(db, entrenamiento_id)
     if si_vacia and entrenamiento.series:
         raise HTTPException(
@@ -520,7 +605,33 @@ def borrar_entrenamiento(
             status_code=status.HTTP_409_CONFLICT,
             detail="Esta sesión tiene una nota, así que no se ha borrado.",
         )
+    if not si_vacia:
+        if conocidas is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Falta decir qué series tiene la sesión que se va a borrar.",
+            )
+        _exigir_conocidas(
+            [serie.id for serie in entrenamiento.series],
+            _ids(conocidas),
+            "Esta sesión",
+            "no se ha borrado. Revisa las series y vuelve a intentarlo.",
+        )
+    dias = dias_intercambiados(db, entrenamiento) if deshacer_intercambio else None
+    if deshacer_intercambio and dias is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "mensaje": "No se ha borrado nada, porque esos días han cambiado. Vuelve a pulsar"
+                " Cancelar sesión.",
+                "campo": "intercambio",
+            },
+        )
+    empezada = entrenamiento.created_at
     db.delete(entrenamiento)
+    if dias is not None:
+        db.flush()
+        deshacer_el_intercambio(db, empezada, *dias)
     db.commit()
 
 
@@ -691,13 +802,15 @@ def actualizar_serie(
 def borrar_series_del_hueco(
     entrenamiento_id: int,
     slot_id: int = Query(...),
+    conocidas: str = Query(..., pattern=LISTA_DE_IDS),
     db: Session = Depends(get_db),
 ):
     """Borra de una vez todas las series de la sesión en un hueco: cambiar de ejercicio
     en la sesión en curso, todo o nada. Un hueco oculto vale: es quitar lo apuntado, no
     elegir nada. No borra la sesión aunque se quede vacía.
 
-    `slot_id` es obligatorio: sin él, esto borraría todas las series del día.
+    `slot_id` es obligatorio: sin él, esto borraría todas las series del día. Y
+    `conocidas`, como al borrar la sesión: si el hueco tiene otra serie, 409.
     """
     entrenamiento = _obtener_entrenamiento(db, entrenamiento_id)
     slot = db.get(RutinaSlot, slot_id)
@@ -706,7 +819,14 @@ def borrar_series_del_hueco(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Ese ejercicio no está en la rutina de esta sesión.",
         )
-    for serie in [serie for serie in entrenamiento.series if serie.slot_id == slot_id]:
+    del_hueco = [serie for serie in entrenamiento.series if serie.slot_id == slot_id]
+    _exigir_conocidas(
+        [serie.id for serie in del_hueco],
+        _ids(conocidas),
+        "Este ejercicio",
+        "no se ha borrado ninguna. Revisa las series y vuelve a intentarlo.",
+    )
+    for serie in del_hueco:
         entrenamiento.series.remove(serie)
     db.commit()
 

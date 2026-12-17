@@ -17,7 +17,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models import Entrenamiento, ExcepcionDelPlan, ProgramaDia, ProgramaPeriodo
-from tests.ayudas import cambiar_dias, consultas_de, planificar, rango_invertido
+from tests.ayudas import cambiar_dias, consultas_de, crear_programa, planificar, rango_invertido
 from tests.semana import (
     DOMINGO_20,
     DOMINGO_27,
@@ -389,6 +389,91 @@ def test_el_aviso_sin_alguna_de_las_fechas_da_422(cliente, ppl, falta):
 
     assert aviso.status_code == 422
     assert aviso.json()["detail"][0]["loc"] == ["query", falta]
+
+
+def test_tras_intercambiar_no_se_restablece_un_dia_suelto_pero_si_la_semana(
+    cliente, ppl, grupo_muscular_id
+):
+    """El Pull de hoy se hizo el lunes, y hoy se empieza el Leg del viernes
+    intercambiando: el Pull del lunes pasa al viernes y la sesión de hoy cuenta hoy.
+    Restablecer solo hoy dejaría el Leg sin ningún día (el viernes sigue cambiado a
+    Pull): 409. Restablecer la semana devuelve los dos días, y las dos sesiones se
+    cruzan: hoy lo cuenta la del lunes, y el viernes, la de hoy.
+    """
+    pull = hecha(cliente, grupo_muscular_id, LUNES_14, ppl["Pull"], cubre_fecha=HOY)
+    respuesta = cliente.post(
+        "/entrenamientos",
+        json={
+            "rutina_id": ppl["Leg"],
+            "fecha": HOY.isoformat(),
+            "cubre_fecha": HOY.isoformat(),
+            "intercambiar_con": VIERNES_18.isoformat(),
+        },
+    )
+    assert respuesta.status_code == 201, respuesta.text
+    leg = respuesta.json()["id"]
+
+    suelto = cliente.delete(f"/plan/excepciones/{HOY.isoformat()}")
+
+    assert suelto.status_code == 409, suelto.text
+    assert suelto.json()["detail"] == sin_dia_para_ella(HOY, HOY, "Leg", leg)
+    assert (cubre(cliente, pull), cubre(cliente, leg)) == (VIERNES_18.isoformat(), HOY.isoformat())
+
+    assert aviso_de_restablecer(cliente, HOY, DOMINGO_20).json() == {
+        "se_restablecen": [HOY.isoformat(), VIERNES_18.isoformat()],
+        "se_quedan": [],
+    }
+    assert restablecer(cliente, HOY, DOMINGO_20).status_code == 204
+
+    assert fechas_cambiadas(cliente) == []
+    dias = seguimiento(cliente, HOY, VIERNES_18)
+    assert [
+        (
+            dias[d]["rutina"]["nombre"],
+            dias[d]["estado"],
+            dias[d]["cubierto_por"]["entrenamiento_id"],
+        )
+        for d in (HOY, VIERNES_18)
+    ] == [("Pull", "movido", pull), ("Leg", "movido", leg)]
+
+
+@pytest.mark.parametrize(
+    "dias_del_nuevo, se_mueve",
+    [([(7, "Leg")], True), ([(7, "Push")], False), (None, False)],
+    ids=["el-nuevo-tiene-leg-el-domingo", "el-nuevo-no-tiene-leg", "sin-programa"],
+)
+def test_tras_cambiar_de_programa_restablecer_mira_el_programa_de_ahora(
+    cliente, ppl, grupo_muscular_id, dias_del_nuevo, se_mueve
+):
+    """El sábado se puso Leg a mano y se adelantó el martes; hoy se deja el programa
+    (por otro, o sin ninguno) conservando el cambio. La sesión sigue contando el
+    sábado. Al restablecer, el Leg del viernes del programa de antes ya no vale: solo
+    se mueve si el programa de ahora tiene otro Leg esta semana.
+    """
+    assert planificar(cliente, SABADO_19, ppl["Leg"]).status_code == 200
+    adelantada = hecha(cliente, grupo_muscular_id, MARTES_15, ppl["Leg"], cubre_fecha=SABADO_19)
+    if dias_del_nuevo is None:
+        assert cliente.post(f"/programas/{programa_id(cliente)}/desactivar").status_code == 200
+    else:
+        dias = [(dia, ppl[rutina]) for dia, rutina in dias_del_nuevo]
+        crear_programa(cliente, "Nuevo", dias, activar=True)
+    sabado = seguimiento(cliente, SABADO_19)[SABADO_19]
+    assert (sabado["estado"], sabado["cubierto_por"]["entrenamiento_id"]) == ("movido", adelantada)
+
+    aviso = aviso_de_restablecer(cliente, HOY, DOMINGO_20)
+
+    assert aviso.status_code == 200, aviso.text
+    assert aviso.json() == {
+        "se_restablecen": [SABADO_19.isoformat()] if se_mueve else [],
+        "se_quedan": []
+        if se_mueve
+        else [se_queda(SABADO_19, ppl["Leg"], "Leg", adelantada, MARTES_15)],
+    }
+    assert restablecer(cliente, HOY, DOMINGO_20).status_code == 204
+    contado = DOMINGO_20 if se_mueve else SABADO_19
+    assert fechas_cambiadas(cliente) == ([] if se_mueve else [SABADO_19.isoformat()])
+    assert cubre(cliente, adelantada) == contado.isoformat()
+    assert seguimiento(cliente, contado)[contado]["estado"] == "movido"
 
 
 def test_el_aviso_hace_siempre_las_mismas_consultas(cliente, ppl, grupo_muscular_id):

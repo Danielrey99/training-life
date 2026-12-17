@@ -407,6 +407,15 @@ export type AvisoDeBorrarRutina = {
   sesion_en_curso: boolean
 }
 
+/** El *Intercambiar* con que se empezó una sesión: con qué día y qué tocaba hoy. */
+export type Intercambio = { fecha: string; tocaba: RutinaMinima }
+
+/** Lo que hace falta para preguntar al cancelar una sesión. */
+export type AvisoDeBorrarEntrenamiento = {
+  // Nulo si no se empezó intercambiando, o si ya no se puede deshacer.
+  intercambio: Intercambio | null
+}
+
 /** Lo que se perdería al borrar un hueco, para el diálogo de confirmar. */
 export type AvisoDeBorrarHueco = {
   series: number
@@ -482,6 +491,9 @@ export type EntrenamientoCorregido = {
   // El *Guardar* de un día: todas sus series como deben quedar (las que no van se
   // borran). Sin él, no se tocan.
   series?: SerieDelDia[]
+  // Siempre con `series`: los ids que tenía el día al empezar a editarlo. Si se fuera a
+  // borrar otra (añadida en otro sitio), no se guarda nada y da 409.
+  conocidas?: number[]
 }
 
 /** Una serie del *Guardar* de un día: con `id`, una ya guardada; con `null`, una nueva. */

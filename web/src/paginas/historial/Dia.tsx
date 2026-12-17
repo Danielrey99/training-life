@@ -15,6 +15,8 @@ import { NotaDeSesion } from '../../componentes/NotaDeSesion'
 import { Icono } from '../../componentes/Icono'
 import { FalloAlCargar } from '../../componentes/Proteccion'
 import { fechaCompleta, fechaEnFrase, fechaLarga, hoy, sumarDias } from '../../utiles/fechas'
+import { useSinGuardar } from '../../utiles/sinGuardar'
+import { juntarSeries } from './juntarSeries'
 import { conPesoYReps, kilos, kilosCorporales, serieLarga } from '../../utiles/medidas'
 import {
   distanciaLegible,
@@ -22,7 +24,6 @@ import {
   enUnidad,
   enUnidadDeDistancia,
   numeroLegible,
-  pesoLegible,
   ritmoEnTexto,
   unidad,
   unoRM,
@@ -50,6 +51,21 @@ function cambioDe(diferencia: number, texto: string): Insignia {
 }
 
 /**
+ * Lo que cambió un peso (los dos en kg), como se enseña: en la unidad elegida y con los
+ * decimales de `pesoLegible`. Al pasar de kg a lb, el mismo peso se guarda unas centésimas
+ * distinto, y lo que no se ve en el número no puede decidir si mejoró.
+ */
+function cambioDePeso(hoy: number, antes: number): number {
+  const partes = unidad() === 'lb' ? 10 : 100
+  return Math.round(enUnidad(hoy - antes) * partes) / partes
+}
+
+/** La insignia de un cambio de peso ya en la unidad elegida: «+2,5 kg». */
+function insigniaDePeso(cambio: number): Insignia {
+  return cambioDe(cambio, `${numeroLegible(Math.abs(cambio))} ${unidad()}`)
+}
+
+/**
  * Cómo le fue al ejercicio comparado con la última vez que se hizo, en la rutina que fuera.
  *
  * Una insignia por cosa que cambió: el peso más alto y el total de repeticiones (que ya
@@ -65,9 +81,9 @@ function mejoraDePesoYReps(series: Serie[], ultima: SesionHistorial): Mejora {
   const insignias: Insignia[] = []
   const pesoHoy = Math.max(...conPesoYReps(series).map((serie) => Number(serie.peso)))
   const pesoAntes = Math.max(...conPesoYReps(ultima.series).map((serie) => Number(serie.peso)))
-  if (Number.isFinite(pesoHoy) && Number.isFinite(pesoAntes) && pesoHoy !== pesoAntes) {
-    const peso = `${pesoLegible(Math.abs(pesoHoy - pesoAntes))} ${unidad()}`
-    insignias.push(cambioDe(pesoHoy - pesoAntes, peso))
+  if (Number.isFinite(pesoHoy) && Number.isFinite(pesoAntes)) {
+    const cambioPeso = cambioDePeso(pesoHoy, pesoAntes)
+    if (cambioPeso !== 0) insignias.push(insigniaDePeso(cambioPeso))
   }
   const reps = (lista: { repeticiones: number | null }[]) =>
     lista.reduce((total, serie) => total + (serie.repeticiones ?? 0), 0)
@@ -112,13 +128,9 @@ const mediaDeReps = (lista: { repeticiones: number | null }[]) =>
  * y, con la misma, la media de repeticiones por serie. El peso corporal no cuenta.
  */
 function mejoraCorporal(series: Serie[], ultima: SesionHistorial): Mejora {
-  const cargaHoy = cargaMasAlta(series)
   const insignias: Insignia[] = []
-  const cargaAntes = cargaMasAlta(ultima.series)
-  if (cargaHoy !== cargaAntes) {
-    const peso = `${pesoLegible(Math.abs(cargaHoy - cargaAntes))} ${unidad()}`
-    insignias.push(cambioDe(cargaHoy - cargaAntes, peso))
-  }
+  const cambioDeCarga = cambioDePeso(cargaMasAlta(series), cargaMasAlta(ultima.series))
+  if (cambioDeCarga !== 0) insignias.push(insigniaDePeso(cambioDeCarga))
   const reps = (lista: { repeticiones: number | null }[]) =>
     lista.reduce((total, serie) => total + (serie.repeticiones ?? 0), 0)
   const diferencia = reps(series) - reps(ultima.series)
@@ -128,9 +140,7 @@ function mejoraCorporal(series: Serie[], ultima: SesionHistorial): Mejora {
   }
   if (insignias.length === 0) insignias.push({ texto: 'igual', clase: 'igual' })
   const clase = claseDe(
-    cargaHoy !== cargaAntes
-      ? cargaHoy - cargaAntes
-      : mediaDeReps(series) - mediaDeReps(ultima.series),
+    cambioDeCarga !== 0 ? cambioDeCarga : mediaDeReps(series) - mediaDeReps(ultima.series),
   )
   return { clase, insignias }
 }
@@ -144,17 +154,13 @@ const duracionMedia = (lista: { duracion_s: number | null }[]) =>
  * y, con el mismo, la duración media por serie.
  */
 function mejoraDeTiempo(series: Serie[], ultima: SesionHistorial): Mejora {
-  const pesoHoy = cargaMasAlta(series)
   const insignias: Insignia[] = []
-  const pesoAntes = cargaMasAlta(ultima.series)
-  if (pesoHoy !== pesoAntes) {
-    const peso = `${pesoLegible(Math.abs(pesoHoy - pesoAntes))} ${unidad()}`
-    insignias.push(cambioDe(pesoHoy - pesoAntes, peso))
-  }
+  const cambioPeso = cambioDePeso(cargaMasAlta(series), cargaMasAlta(ultima.series))
+  if (cambioPeso !== 0) insignias.push(insigniaDePeso(cambioPeso))
   const cambio = Math.round(duracionMedia(series) - duracionMedia(ultima.series))
   if (cambio !== 0) insignias.push(cambioDe(cambio, duracionLegible(Math.abs(cambio))))
   if (insignias.length === 0) insignias.push({ texto: 'igual', clase: 'igual' })
-  return { clase: claseDe(pesoHoy !== pesoAntes ? pesoHoy - pesoAntes : cambio), insignias }
+  return { clase: claseDe(cambioPeso !== 0 ? cambioPeso : cambio), insignias }
 }
 
 /** La suma de una medida de las series de un día. */
@@ -196,14 +202,15 @@ function mejoraDeCardio(series: Serie[], ultima: SesionHistorial): Mejora {
   })
   const insignias: Insignia[] = []
   const distanciaAntes = suma(ultima.series, 'distancia_m')
+  // Con la distancia en la unidad elegida y dos decimales, como se escribe: lo que no se ve
+  // en el número no decide.
+  const cambioDeDistancia =
+    Math.round(enUnidadDeDistancia(distanciaHoy - distanciaAntes) * 100) / 100
   if (distanciaHoy > 0 || distanciaAntes > 0) {
-    // Con la distancia en la unidad elegida y dos decimales, como se escribe.
-    const cambio = enUnidadDeDistancia(distanciaHoy) - enUnidadDeDistancia(distanciaAntes)
-    const redondeado = Math.round(cambio * 100) / 100
     insignias.push(
       segunElCambio(
-        `${distanciaLegible(distanciaHoy)} (${diferencia(redondeado, (n) => numeroLegible(n, 2))})`,
-        redondeado,
+        `${distanciaLegible(distanciaHoy)} (${diferencia(cambioDeDistancia, (n) => numeroLegible(n, 2))})`,
+        cambioDeDistancia,
       ),
     )
   }
@@ -228,7 +235,7 @@ function mejoraDeCardio(series: Serie[], ultima: SesionHistorial): Mejora {
   // Lo que decide, por orden: la distancia, el ritmo y, sin distancia en las dos, el tiempo.
   const comparable = distanciaHoy > 0 && distanciaAntes > 0
   const clase = comparable
-    ? claseDe(distanciaHoy !== distanciaAntes ? distanciaHoy - distanciaAntes : -cambioDeRitmo)
+    ? claseDe(cambioDeDistancia !== 0 ? cambioDeDistancia : -cambioDeRitmo)
     : claseDe(cambioDeTiempo)
   return { clase, insignias }
 }
@@ -338,6 +345,11 @@ export function Dia() {
   const [eligiendoFecha, setEligiendoFecha] = useState(false)
   const [notasNuevas, setNotasNuevas] = useState<string | null>(null)
   const [seriesNuevas, setSeriesNuevas] = useState<Serie[]>([])
+  // Los ids que tenía el día al empezar a editar: se mandan al guardar, y si tiene otra serie
+  // (añadida en otro sitio) la API no borra nada. No los de `sesion`, que se puede releer
+  // mientras se edita.
+  const [conocidas, setConocidas] = useState<number[]>([])
+  const [haCambiado, setHaCambiado] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
   const [aBorrar, setABorrar] = useState<{ serie: Serie; numero: number } | null>(null)
   // Elegir otro ejercicio en un hueco que ya tiene series: se pregunta, porque en cada hueco
@@ -361,6 +373,16 @@ export function Dia() {
 
   // Cada cambio guardado sube la versión, y eso vuelve a leer el día.
   const [version, setVersion] = useState(0)
+  // Con algo cambiado y sin guardar, tocar otra pestaña pregunta antes.
+  useSinGuardar(
+    editando &&
+      !!sesion &&
+      (fechaNueva !== sesion.fecha ||
+        notasNuevas !== sesion.notas ||
+        seriesNuevas !== sesion.series ||
+        Object.keys(ejerciciosNuevos).length > 0 ||
+        abierta !== null),
+  )
   const recargar = () => setVersion((actual) => actual + 1)
 
   useEffect(() => {
@@ -464,6 +486,7 @@ export function Dia() {
     setFechaNueva(dia.fecha)
     setNotasNuevas(dia.notas)
     setSeriesNuevas(dia.series)
+    setConocidas(dia.series.map((serie) => serie.id))
     setEjerciciosNuevos({})
     setFalloFecha(null)
     setFalloGuardar(null)
@@ -476,6 +499,29 @@ export function Dia() {
     setFalloFecha(null)
     setEjerciciosNuevos({})
     setEditando(false)
+  }
+
+  /**
+   * Si el fallo es que el día tiene series que aquí no se veían, las trae al borrador sin
+   * perder lo que se estaba editando, lo dice y devuelve `true`. Nunca repite la acción sola:
+   * primero la persona tiene que verlas.
+   */
+  async function traerLasQueFaltan(fallo: unknown): Promise<boolean> {
+    if (!esDelCampo(fallo, 'series')) return false
+    let leida: Entrenamiento
+    try {
+      leida = await api.entrenamiento(dia.id)
+    } catch {
+      // Sin poder leerlas, vale el aviso tal cual: no se ha borrado nada.
+      return false
+    }
+    setSeriesNuevas((previas) => juntarSeries(previas, conocidas, leida.series))
+    setConocidas(leida.series.map((serie) => serie.id))
+    setGuardandoVacio(false)
+    setBorrandoDia(false)
+    setHaCambiado(fallo.message)
+    recargar()
+    return true
   }
 
   /**
@@ -493,6 +539,7 @@ export function Dia() {
       await api.actualizarEntrenamiento(dia.id, {
         fecha: fechaFinal,
         notas: notasNuevas,
+        conocidas,
         series: seriesNuevas.map((serie) => ({
           // Las nuevas llevan un id negativo en el borrador.
           id: serie.id > 0 ? serie.id : null,
@@ -508,6 +555,10 @@ export function Dia() {
         })),
       })
     } catch (fallo) {
+      if (await traerLasQueFaltan(fallo)) {
+        setGuardando(false)
+        return
+      }
       if (esDelCampo(fallo, 'fecha')) setFalloFecha(fallo.message)
       else setFalloGuardar(textoDelFallo(fallo))
       setGuardando(false)
@@ -632,12 +683,12 @@ export function Dia() {
           <button
             type="button"
             className="campo-texto dia-fecha-boton"
-            aria-labelledby="dia-fecha-etiqueta"
+            aria-labelledby="dia-fecha-etiqueta dia-fecha-valor"
             aria-invalid={falloFecha !== null}
             disabled={hayAbierta}
             onClick={() => setEligiendoFecha(true)}
           >
-            {fechaLarga(fechaNueva)}
+            <span id="dia-fecha-valor">{fechaLarga(fechaNueva)}</span>
             <Icono nombre="historial" pequeno />
           </button>
           {falloFecha && <span className="fallo">{falloFecha}</span>}
@@ -801,6 +852,15 @@ export function Dia() {
         />
       )}
 
+      {haCambiado && (
+        <Dialogo
+          titulo="El día ha cambiado"
+          cuerpo={haCambiado}
+          soloAviso="Entendido"
+          alCancelar={() => setHaCambiado(null)}
+        />
+      )}
+
       {borrandoDia && (
         <Dialogo
           titulo="¿Borrar este día?"
@@ -814,7 +874,15 @@ export function Dia() {
           confirmar="Borrar"
           peligro
           alConfirmar={async () => {
-            await api.borrarEntrenamiento(dia.id)
+            try {
+              await api.borrarEntrenamiento(
+                dia.id,
+                dia.series.map((serie) => serie.id),
+              )
+            } catch (fallo) {
+              if (await traerLasQueFaltan(fallo)) return
+              throw fallo
+            }
             // Si era la sesión de hoy con un descanso en marcha, ya no tiene sesión.
             if (descanso()?.sesionId === dia.id) pararDescanso()
             // En lugar del día borrado, para que volver no lleve a él.
@@ -831,7 +899,12 @@ export function Dia() {
           confirmar="Borrar"
           peligro
           alConfirmar={async () => {
-            await api.borrarEntrenamiento(dia.id)
+            try {
+              await api.borrarEntrenamiento(dia.id, conocidas)
+            } catch (fallo) {
+              if (await traerLasQueFaltan(fallo)) return
+              throw fallo
+            }
             // Si era la sesión de hoy con un descanso en marcha, ya no tiene sesión.
             if (descanso()?.sesionId === dia.id) pararDescanso()
             navegar(volver, { replace: true })

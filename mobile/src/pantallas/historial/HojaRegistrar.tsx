@@ -46,6 +46,8 @@ export function HojaRegistrar({ fecha, alCerrar }: Props) {
   const actuales = useAjustes()
   const c = useColores()
   const [resumen, setResumen] = useState<Hoy | null>(null)
+  // Sin ninguna rutina a la vista, si es porque están ocultas: se dice otra cosa.
+  const [hayOcultas, setHayOcultas] = useState(false)
   // Cada vez que cambia, se vuelve a leer el día (Reintentar), sin cerrar la hoja.
   const [intento, setIntento] = useState(0)
   const [fallido, setFallido] = useState<{ intento: number; fallo: unknown } | null>(null)
@@ -54,10 +56,18 @@ export function HojaRegistrar({ fecha, alCerrar }: Props) {
 
   useEffect(() => {
     let vigente = true
-    api
-      .hoy(fecha)
-      .then((leido) => vigente && setResumen(leido))
-      .catch((fallo: Error) => vigente && setFallido({ intento, fallo }))
+    async function cargar() {
+      try {
+        const leido = await api.hoy(fecha)
+        const ocultas = leido.rutinas.length === 0 ? await api.rutinas({ ocultas: true }) : []
+        if (!vigente) return
+        setHayOcultas(ocultas.length > 0)
+        setResumen(leido)
+      } catch (fallo) {
+        if (vigente) setFallido({ intento, fallo })
+      }
+    }
+    void cargar()
     return () => {
       vigente = false
     }
@@ -187,7 +197,7 @@ export function HojaRegistrar({ fecha, alCerrar }: Props) {
         {resumen && cuentan.length === 0 && otras.length === 0 && (
           <View style={[estilos.vacia, { borderTopColor: c.borde }]}>
             <Text style={[estilos.vaciaTexto, { color: c.textoTenue }]}>
-              {resumen.situacion === 'primera_vez'
+              {!hayOcultas
                 ? 'Todavía no tienes rutinas. Crea una en la pestaña Programas para poder apuntar lo que hiciste.'
                 : 'No tienes ninguna rutina a la vista. Crea una o muestra una oculta en la pestaña Programas para poder apuntar lo que hiciste.'}
             </Text>

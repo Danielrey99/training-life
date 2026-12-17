@@ -15,7 +15,6 @@ import {
   enUnidad,
   enUnidadDeDistancia,
   numeroLegible,
-  pesoLegible,
   ritmoEnTexto,
   unidad,
   unoRM,
@@ -41,6 +40,21 @@ function cambioDe(diferencia: number, texto: string): Insignia {
 }
 
 /**
+ * Lo que cambió un peso (los dos en kg), como se enseña: en la unidad elegida y con los
+ * decimales de `pesoLegible`. Al pasar de kg a lb, el mismo peso se guarda unas centésimas
+ * distinto, y lo que no se ve en el número no puede decidir si mejoró.
+ */
+function cambioDePeso(hoy: number, antes: number): number {
+  const partes = unidad() === 'lb' ? 10 : 100
+  return Math.round(enUnidad(hoy - antes) * partes) / partes
+}
+
+/** La insignia de un cambio de peso ya en la unidad elegida: «+2,5 kg». */
+function insigniaDePeso(cambio: number): Insignia {
+  return cambioDe(cambio, `${numeroLegible(Math.abs(cambio))} ${unidad()}`)
+}
+
+/**
  * Cómo le fue al ejercicio comparado con la última vez que se hizo, en la rutina que fuera.
  *
  * Una insignia por cosa que cambió: el peso más alto y el total de repeticiones (que ya
@@ -56,9 +70,9 @@ function mejoraDePesoYReps(series: Serie[], ultima: SesionHistorial): Mejora {
   const insignias: Insignia[] = []
   const pesoHoy = Math.max(...conPesoYReps(series).map((serie) => Number(serie.peso)))
   const pesoAntes = Math.max(...conPesoYReps(ultima.series).map((serie) => Number(serie.peso)))
-  if (Number.isFinite(pesoHoy) && Number.isFinite(pesoAntes) && pesoHoy !== pesoAntes) {
-    const peso = `${pesoLegible(Math.abs(pesoHoy - pesoAntes))} ${unidad()}`
-    insignias.push(cambioDe(pesoHoy - pesoAntes, peso))
+  if (Number.isFinite(pesoHoy) && Number.isFinite(pesoAntes)) {
+    const cambioPeso = cambioDePeso(pesoHoy, pesoAntes)
+    if (cambioPeso !== 0) insignias.push(insigniaDePeso(cambioPeso))
   }
   const reps = (lista: { repeticiones: number | null }[]) =>
     lista.reduce((total, serie) => total + (serie.repeticiones ?? 0), 0)
@@ -103,13 +117,9 @@ const mediaDeReps = (lista: { repeticiones: number | null }[]) =>
  * y, con la misma, la media de repeticiones por serie. El peso corporal no cuenta.
  */
 function mejoraCorporal(series: Serie[], ultima: SesionHistorial): Mejora {
-  const cargaHoy = cargaMasAlta(series)
   const insignias: Insignia[] = []
-  const cargaAntes = cargaMasAlta(ultima.series)
-  if (cargaHoy !== cargaAntes) {
-    const peso = `${pesoLegible(Math.abs(cargaHoy - cargaAntes))} ${unidad()}`
-    insignias.push(cambioDe(cargaHoy - cargaAntes, peso))
-  }
+  const cambioDeCarga = cambioDePeso(cargaMasAlta(series), cargaMasAlta(ultima.series))
+  if (cambioDeCarga !== 0) insignias.push(insigniaDePeso(cambioDeCarga))
   const reps = (lista: { repeticiones: number | null }[]) =>
     lista.reduce((total, serie) => total + (serie.repeticiones ?? 0), 0)
   const diferencia = reps(series) - reps(ultima.series)
@@ -119,9 +129,7 @@ function mejoraCorporal(series: Serie[], ultima: SesionHistorial): Mejora {
   }
   if (insignias.length === 0) insignias.push({ texto: 'igual', clase: 'igual' })
   const clase = claseDe(
-    cargaHoy !== cargaAntes
-      ? cargaHoy - cargaAntes
-      : mediaDeReps(series) - mediaDeReps(ultima.series),
+    cambioDeCarga !== 0 ? cambioDeCarga : mediaDeReps(series) - mediaDeReps(ultima.series),
   )
   return { clase, insignias }
 }
@@ -135,17 +143,13 @@ const duracionMedia = (lista: { duracion_s: number | null }[]) =>
  * y, con el mismo, la duración media por serie.
  */
 function mejoraDeTiempo(series: Serie[], ultima: SesionHistorial): Mejora {
-  const pesoHoy = cargaMasAlta(series)
   const insignias: Insignia[] = []
-  const pesoAntes = cargaMasAlta(ultima.series)
-  if (pesoHoy !== pesoAntes) {
-    const peso = `${pesoLegible(Math.abs(pesoHoy - pesoAntes))} ${unidad()}`
-    insignias.push(cambioDe(pesoHoy - pesoAntes, peso))
-  }
+  const cambioPeso = cambioDePeso(cargaMasAlta(series), cargaMasAlta(ultima.series))
+  if (cambioPeso !== 0) insignias.push(insigniaDePeso(cambioPeso))
   const cambio = Math.round(duracionMedia(series) - duracionMedia(ultima.series))
   if (cambio !== 0) insignias.push(cambioDe(cambio, duracionLegible(Math.abs(cambio))))
   if (insignias.length === 0) insignias.push({ texto: 'igual', clase: 'igual' })
-  return { clase: claseDe(pesoHoy !== pesoAntes ? pesoHoy - pesoAntes : cambio), insignias }
+  return { clase: claseDe(cambioPeso !== 0 ? cambioPeso : cambio), insignias }
 }
 
 /** La suma de una medida de las series de un día. */
@@ -187,14 +191,15 @@ function mejoraDeCardio(series: Serie[], ultima: SesionHistorial): Mejora {
   })
   const insignias: Insignia[] = []
   const distanciaAntes = suma(ultima.series, 'distancia_m')
+  // Con la distancia en la unidad elegida y dos decimales, como se escribe: lo que no se ve
+  // en el número no decide.
+  const cambioDeDistancia =
+    Math.round(enUnidadDeDistancia(distanciaHoy - distanciaAntes) * 100) / 100
   if (distanciaHoy > 0 || distanciaAntes > 0) {
-    // Con la distancia en la unidad elegida y dos decimales, como se escribe.
-    const cambio = enUnidadDeDistancia(distanciaHoy) - enUnidadDeDistancia(distanciaAntes)
-    const redondeado = Math.round(cambio * 100) / 100
     insignias.push(
       segunElCambio(
-        `${distanciaLegible(distanciaHoy)} (${diferencia(redondeado, (n) => numeroLegible(n, 2))})`,
-        redondeado,
+        `${distanciaLegible(distanciaHoy)} (${diferencia(cambioDeDistancia, (n) => numeroLegible(n, 2))})`,
+        cambioDeDistancia,
       ),
     )
   }
@@ -219,7 +224,7 @@ function mejoraDeCardio(series: Serie[], ultima: SesionHistorial): Mejora {
   // Lo que decide, por orden: la distancia, el ritmo y, sin distancia en las dos, el tiempo.
   const comparable = distanciaHoy > 0 && distanciaAntes > 0
   const clase = comparable
-    ? claseDe(distanciaHoy !== distanciaAntes ? distanciaHoy - distanciaAntes : -cambioDeRitmo)
+    ? claseDe(cambioDeDistancia !== 0 ? cambioDeDistancia : -cambioDeRitmo)
     : claseDe(cambioDeTiempo)
   return { clase, insignias }
 }

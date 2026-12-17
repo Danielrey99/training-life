@@ -4,6 +4,7 @@
  * en el orden de Pydantic.
  */
 import {
+  aEntero,
   decimal,
   entero,
   fecha,
@@ -43,6 +44,8 @@ export interface CambiosDeEntrenamiento {
   fecha: string
   notas: string | null
   series: SerieDelDiaPedida[] | null
+  /** Los ids que tenía el día al empezar a editarlo; siempre con `series`. */
+  conocidas: number[] | null
 }
 
 const OPCIONAL = { porDefecto: null, nulo: true }
@@ -110,9 +113,16 @@ export function cambiosDeEntrenamiento(
   if (crudas) {
     series = crudas.map((x, i) => serieDelDia(v, x, [...loc, 'series', i])) as SerieDelDiaPedida[]
   }
+  const crudasConocidas = lista(v, d, 'conocidas', loc, undefined, OPCIONAL)
+  const conocidas = crudasConocidas
+    ? (crudasConocidas.map((x, i) => aEntero(v, x, [...loc, 'conocidas', i])) as number[])
+    : null
   if (v.errores.length === antes && series !== null) {
     const ids = series.map((s) => s.id).filter((id) => id !== null)
     if (new Set(ids).size !== ids.length) v.errorDeValor(loc, 'Hay series repetidas.')
+    else if (conocidas === null) {
+      v.errorDeValor(loc, 'Falta decir qué series tenía el día al empezar a editarlo.')
+    }
   }
-  return { fecha: nuevaFecha, notas, series }
+  return { fecha: nuevaFecha, notas, series, conocidas }
 }

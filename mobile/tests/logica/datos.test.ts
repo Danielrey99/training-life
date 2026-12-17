@@ -19,12 +19,18 @@ import type { Bd } from '../../src/logica/bd/bd'
 import { aCentesimas } from '../../src/logica/reglas/centesimas'
 import { enMicrosegundos } from '../../src/logica/reglas/instantes'
 import {
+  borrar_sesion,
   crear_ejercicio,
+  crear_programa,
+  dias_cambiados,
   en_texto,
   entrenar,
+  intercambio_que_se_ofrece,
   lista_de_predefinidos,
   objetivo,
+  planificar,
   serie_en,
+  sesiones_en_curso,
 } from '../apoyo/ayudas'
 import { AHORA, baseNueva } from '../apoyo/baseNueva'
 import {
@@ -35,8 +41,9 @@ import {
   type Entorno,
   type RespuestaDeTest,
 } from '../apoyo/cliente'
-import { ejercicio_predefinido_id, grupo_muscular_id } from '../apoyo/conftest'
+import { ejercicio_predefinido_id, grupo_muscular_id, ppl } from '../apoyo/conftest'
 import { contar, insertar } from '../apoyo/filas'
+import { hecha } from '../apoyo/semana'
 
 const HOY = '2026-09-16'
 
@@ -849,6 +856,53 @@ test('la_ida_y_vuelta_no_cambia_el_plan_el_calendario_ni_el_resumen', () => {
   expect(importar(cliente, exportado(cliente)).status_code).toBe(200)
 
   expect(lo_que_se_ve(cliente)).toEqual(antes)
+})
+
+test('lo_adelantado_antes_de_cambiar_de_programa_va_y_vuelve_contando_su_dia', () => {
+  // El sábado se puso Leg a mano, se adelantó el martes y hoy se activó otro programa: la
+  // sesión y el día que cuenta son de programas distintos. Es un estado que crea la app, así
+  // que su copia se tiene que poder cargar y verse igual.
+  const { cliente, reloj } = crearCliente()
+  const rutinas = ppl(cliente, reloj)
+  const sabado = '2026-09-19'
+  expect(planificar(cliente, sabado, rutinas.Leg).status_code).toBe(200)
+  hecha(cliente, grupo_muscular_id(cliente), '2026-09-15', rutinas.Leg, sabado)
+  crear_programa(cliente, { nombre: 'Otro', dias: [[1, rutinas.Push]], activar: true })
+  const antes = lo_que_se_ve(cliente)
+  const del_sabado = antes.seguimiento.filter((d: any) => d.fecha === sabado)
+  expect(del_sabado).toHaveLength(1)
+  expect([del_sabado[0].origen, del_sabado[0].estado]).toEqual(['excepcion', 'movido'])
+
+  const respuesta = importar(cliente, exportado(cliente))
+
+  expect([respuesta.status_code, respuesta.text]).toEqual([200, respuesta.text])
+  expect(lo_que_se_ve(cliente)).toEqual(antes)
+})
+
+test('una_sesion_intercambiada_se_puede_deshacer_tras_importar', () => {
+  // Lo que dice que hubo un intercambio es que la sesión y los dos días tienen el mismo
+  // instante, y el archivo lo conserva: en el otro dispositivo también se puede cancelar la
+  // sesión volviendo a lo que tocaba.
+  const { cliente, reloj } = crearCliente()
+  const rutinas = ppl(cliente, reloj)
+  const respuesta = cliente.post('/entrenamientos', {
+    json: {
+      rutina_id: rutinas.Leg,
+      fecha: HOY,
+      cubre_fecha: HOY,
+      intercambiar_con: '2026-09-18',
+    },
+  })
+  expect([respuesta.status_code, respuesta.text]).toEqual([201, respuesta.text])
+
+  expect(importar(cliente, exportado(cliente)).status_code).toBe(200)
+
+  const [sesion] = sesiones_en_curso(cliente)
+  const intercambio = intercambio_que_se_ofrece(cliente, sesion.id)
+  expect([intercambio.fecha, intercambio.tocaba.nombre]).toEqual(['2026-09-18', 'Pull'])
+  expect(borrar_sesion(cliente, sesion.id, null, true).status_code).toBe(204)
+  expect(dias_cambiados(cliente)).toEqual([])
+  expect(cliente.get('/entrenamientos').json()).toEqual([])
 })
 
 test('importar_acepta_horas_con_otra_zona_y_guarda_el_mismo_instante', () => {

@@ -16,7 +16,7 @@ import type { Mejora } from '../../reglasDePantalla/mejora'
 import { RADIO, useColores } from '../../tema'
 import { fechaCompleta } from '../../utiles/fechas'
 import { pesoCorporalLegible, ritmoDeLaSerie, serieLarga } from '../../utiles/medidas'
-import { objetivoDelEjercicio } from '../../utiles/textos'
+import { esDelHueco, objetivoDelEjercicio } from '../../utiles/textos'
 import { FichasUltimaVez } from '../sesion/FichasUltimaVez'
 import { FormularioDeSerie, type DatosDeSerie } from '../sesion/FormularioDeSerie'
 import { DesplegableDeEjercicios, FlechaDeComodin } from '../sesion/SelectorDeEjercicio'
@@ -84,9 +84,12 @@ export function BloqueDelDia({
   const { hueco, series, ejercicio } = bloque
   const vacio = series.length === 0
   const principal = hueco.ejercicio_principal
-  const esComodin = principal.id !== ejercicio.id
+  // Uno que se quitó de la rutina después de hacerlo: ni es alternativa ni admite más series
+  // (la API no lo acepta).
+  const quitado = !esDelHueco(hueco, ejercicio.id)
+  const esComodin = principal.id !== ejercicio.id && !quitado
   // Las series nuevas, solo en un hueco visible y con un ejercicio visible.
-  const admiteNuevas = editando && !hueco.oculto_desde && !ejercicio.oculto_desde
+  const admiteNuevas = editando && !hueco.oculto_desde && !ejercicio.oculto_desde && !quitado
   const oculto = Boolean(hueco.oculto_desde || ejercicio.oculto_desde)
   const comodines = hueco.alternativas.map((alternativa) => alternativa.ejercicio)
   // La flecha sale si hay otro ejercicio visible al que cambiar.
@@ -284,7 +287,13 @@ export function BloqueDelDia({
           </Pressable>
         ))}
 
-      {editando && ejercicio.oculto_desde && !hueco.oculto_desde && (
+      {editando && quitado && !hueco.oculto_desde && (
+        <Text style={[estilos.nota, tenue]}>
+          {ejercicio.nombre} ya no está en la rutina. Puedes corregir sus series, pero no apuntar
+          más. Si eliges otro ejercicio con la flecha, estas series se borrarán.
+        </Text>
+      )}
+      {editando && ejercicio.oculto_desde && !quitado && !hueco.oculto_desde && (
         <Text style={[estilos.nota, tenue]}>
           {ejercicio.nombre} está oculto. Puedes corregir sus series, pero para apuntar más
           muéstralo desde la pestaña Ejercicios.

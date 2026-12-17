@@ -34,6 +34,13 @@ function leer(): Descanso | null {
 let actual = leer()
 const avisar = new Set<() => void>()
 
+// Otra pestaña ha empezado, cambiado o quitado el descanso: hay uno solo para todas.
+window.addEventListener('storage', (evento) => {
+  if (evento.key !== CLAVE && evento.key !== null) return
+  actual = leer()
+  avisar.forEach((funcion) => funcion())
+})
+
 /** El descanso de ahora, para leerlo fuera de un componente. */
 export function descanso(): Descanso | null {
   return actual

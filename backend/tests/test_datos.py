@@ -46,14 +46,21 @@ from app.schemas import (
     SlotDeArchivo,
 )
 from tests.ayudas import (
+    borrar_sesion,
     consultas_de,
     crear_ejercicio,
+    crear_programa,
+    dias_cambiados,
     en_texto,
     entrenar,
+    intercambio_que_se_ofrece,
     lista_de_predefinidos,
     objetivo,
+    planificar,
     serie_en,
+    sesiones_en_curso,
 )
+from tests.semana import hecha
 
 HOY = date(2026, 9, 16)
 
@@ -859,6 +866,53 @@ def test_la_ida_y_vuelta_no_cambia_el_plan_el_calendario_ni_el_resumen(cliente, 
     assert importar(cliente, exportado(cliente)).status_code == 200
 
     assert lo_que_se_ve(cliente) == antes
+
+
+def test_lo_adelantado_antes_de_cambiar_de_programa_va_y_vuelve_contando_su_dia(
+    cliente, ppl, grupo_muscular_id
+):
+    """El sábado se puso Leg a mano, se adelantó el martes y hoy se activó otro
+    programa: la sesión y el día que cuenta son de programas distintos. Es un estado
+    que crea la app, así que su copia se tiene que poder cargar y verse igual.
+    """
+    sabado = date(2026, 9, 19)
+    assert planificar(cliente, sabado, ppl["Leg"]).status_code == 200
+    hecha(cliente, grupo_muscular_id, date(2026, 9, 15), ppl["Leg"], cubre_fecha=sabado)
+    crear_programa(cliente, "Otro", [(1, ppl["Push"])], activar=True)
+    antes = lo_que_se_ve(cliente)
+    [del_sabado] = [d for d in antes["seguimiento"] if d["fecha"] == sabado.isoformat()]
+    assert (del_sabado["origen"], del_sabado["estado"]) == ("excepcion", "movido")
+
+    respuesta = importar(cliente, exportado(cliente))
+
+    assert respuesta.status_code == 200, respuesta.text
+    assert lo_que_se_ve(cliente) == antes
+
+
+def test_una_sesion_intercambiada_se_puede_deshacer_tras_importar(cliente, ppl):
+    """Lo que dice que hubo un intercambio es que la sesión y los dos días tienen el mismo
+    instante, y el archivo lo conserva: en el otro dispositivo también se puede cancelar
+    la sesión volviendo a lo que tocaba.
+    """
+    respuesta = cliente.post(
+        "/entrenamientos",
+        json={
+            "rutina_id": ppl["Leg"],
+            "fecha": HOY.isoformat(),
+            "cubre_fecha": HOY.isoformat(),
+            "intercambiar_con": "2026-09-18",
+        },
+    )
+    assert respuesta.status_code == 201, respuesta.text
+
+    assert importar(cliente, exportado(cliente)).status_code == 200
+
+    [sesion] = sesiones_en_curso(cliente)
+    intercambio = intercambio_que_se_ofrece(cliente, sesion["id"])
+    assert (intercambio["fecha"], intercambio["tocaba"]["nombre"]) == ("2026-09-18", "Pull")
+    assert borrar_sesion(cliente, sesion["id"], deshacer=True).status_code == 204
+    assert dias_cambiados(cliente) == []
+    assert cliente.get("/entrenamientos").json() == []
 
 
 def test_importar_acepta_horas_con_otra_zona_y_guarda_el_mismo_instante(cliente, sesion_bd, hoy_es):

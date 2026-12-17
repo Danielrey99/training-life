@@ -33,6 +33,8 @@ import {
   MIERCOLES_23,
   VIERNES_18,
   con_una_serie,
+  hecha,
+  seguimiento,
   sesion,
 } from '../apoyo/semana'
 
@@ -310,6 +312,26 @@ test('una_sesion_de_otra_rutina_suelta_el_dia_pero_se_queda_en_el_historial', ()
   const leida = cliente.get(`/entrenamientos/${antigua}`).json()
   expect(leida.cubre_fecha).toBeNull()
   expect(leida.series).toHaveLength(1)
+})
+
+test('un_dia_adelantado_que_el_programa_nuevo_cambia_de_rutina_se_puede_entrenar', () => {
+  // El Leg del viernes se hizo el martes, y hoy se activa otro programa con Push los viernes:
+  // la sesión del martes deja de contar, pero sigue reteniendo el viernes. Al llegar, el Push
+  // se empieza igual y cuenta; el Leg se queda en el historial con sus series y sin día. Sin
+  // soltarlo, la unicidad de `cubre_fecha` daría un 500.
+  const { cliente, ppl, reloj } = semana()
+  const adelantada = hecha(cliente, grupo_muscular_id(cliente), MARTES_15, ppl.Leg, VIERNES_18)
+  crear_programa(cliente, { nombre: 'Otro', dias: [[5, ppl.Push]], activar: true })
+  expect(seguimiento(cliente, VIERNES_18)[VIERNES_18].estado).toBe('proximo')
+  reloj.fijar(VIERNES_18)
+
+  const respuesta = sesion(cliente, VIERNES_18, ppl.Push, VIERNES_18)
+
+  esperar_estado(respuesta, 201)
+  const viernes = seguimiento(cliente, VIERNES_18)[VIERNES_18]
+  expect(viernes.cubierto_por.entrenamiento_id).toBe(respuesta.json().id)
+  const antigua = cliente.get(`/entrenamientos/${adelantada}`).json()
+  expect([antigua.cubre_fecha, antigua.series.length]).toEqual([null, 1])
 })
 
 // --- Corregir la fecha (PUT) ---------------------------------------------

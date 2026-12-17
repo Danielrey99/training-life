@@ -62,7 +62,12 @@ export function DiasEditables({ dias, alAbrir, alQuitar, vacias, desactivado }: 
                 {rutina.nombre}
               </Text>
               {oculta && <Text style={e.etiquetaChica}>oculta</Text>}
-              {!oculta && vacias.has(rutina.id) && <Text style={e.extra}>Sin ejercicios</Text>}
+              {!oculta && vacias.has(rutina.id) && (
+                // Si no caben los dos, se corta este y no el nombre, que se quedaba en nada.
+                <Text style={[e.extra, { flexShrink: 1000 }]} numberOfLines={1}>
+                  Sin ejercicios
+                </Text>
+              )}
             </View>
             <Pressable
               accessibilityRole="button"

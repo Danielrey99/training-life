@@ -17,6 +17,7 @@ import {
   crear_ejercicio,
   crear_rutina,
   dejar_planificado,
+  dias_cambiados,
   entrenar,
   esperar_estado,
   objetivo,
@@ -24,7 +25,7 @@ import {
 } from '../apoyo/ayudas'
 import { baseNueva } from '../apoyo/baseNueva'
 import { ClienteDeTest, RelojDeTest, ZONA, crearCliente } from '../apoyo/cliente'
-import { grupo_muscular_id } from '../apoyo/conftest'
+import { grupo_muscular_id, ppl as montarPpl } from '../apoyo/conftest'
 
 function nuevaApi() {
   const bd = baseNueva()
@@ -319,16 +320,22 @@ const LLAMADAS: Record<keyof Api, [Llamada, 'bien' | 404]> = {
   ],
   actualizarEntrenamiento: [
     (api) =>
-      api.actualizarEntrenamiento(NO_EXISTE, { fecha: '2026-09-16', notas: null, series: [] }),
+      api.actualizarEntrenamiento(NO_EXISTE, {
+        fecha: '2026-09-16',
+        notas: null,
+        series: [],
+        conocidas: [],
+      }),
     404,
   ],
   terminarEntrenamiento: [(api) => api.terminarEntrenamiento(NO_EXISTE), 404],
-  borrarEntrenamiento: [(api) => api.borrarEntrenamiento(NO_EXISTE), 404],
+  avisoDeBorrarEntrenamiento: [(api) => api.avisoDeBorrarEntrenamiento(NO_EXISTE), 404],
+  borrarEntrenamiento: [(api) => api.borrarEntrenamiento(NO_EXISTE, []), 404],
   borrarSesionVacia: [(api) => api.borrarSesionVacia(NO_EXISTE), 404],
   crearSerie: [(api) => api.crearSerie(NO_EXISTE, SERIE), 404],
   actualizarSerie: [(api) => api.actualizarSerie(NO_EXISTE, NO_EXISTE, SERIE), 404],
   borrarSerie: [(api) => api.borrarSerie(NO_EXISTE, NO_EXISTE), 404],
-  borrarSeriesDelHueco: [(api) => api.borrarSeriesDelHueco(NO_EXISTE, NO_EXISTE), 404],
+  borrarSeriesDelHueco: [(api) => api.borrarSeriesDelHueco(NO_EXISTE, NO_EXISTE, []), 404],
   programas: [(api) => api.programas({ ocultos: true }), 'bien'],
   programa: [(api) => api.programa(NO_EXISTE), 404],
   crearPrograma: [(api) => api.crearPrograma({ nombre: 'PPL', dias: [], activar: false }), 'bien'],
@@ -549,7 +556,81 @@ test('borrar_las_series_de_un_hueco_solo_se_lleva_las_de_ese_hueco', async () =>
   esperar_estado(serie_en(cliente, sesion, otro), 201)
   const huecos = (await api.rutina(push)).slots.map((h) => h.id)
 
-  await api.borrarSeriesDelHueco(sesion, huecos[0])
+  const conocidas = (await api.entrenamiento(sesion)).series
+    .filter((s) => s.slot_id === huecos[0])
+    .map((s) => s.id)
+  await api.borrarSeriesDelHueco(sesion, huecos[0], conocidas)
 
   expect((await api.entrenamiento(sesion)).series.map((s) => s.slot_id)).toEqual([huecos[1]])
+})
+
+test('deshacer_intercambio_llega_al_borrado_y_el_aviso_dice_que_se_puede', async () => {
+  // Sin `deshacer_intercambio` en la consulta, la sesión se borraría dejando los días
+  // cambiados: se nota en que siguen ahí. Con él, vuelven al programa.
+  const { cliente, reloj, bd } = crearCliente()
+  const api = crearApi({ bd, reloj, zona: () => ZONA })
+  const rutinas = montarPpl(cliente, reloj)
+  const empezar = () =>
+    cliente
+      .post('/entrenamientos', {
+        json: {
+          rutina_id: rutinas.Leg,
+          fecha: '2026-09-16',
+          cubre_fecha: '2026-09-16',
+          intercambiar_con: '2026-09-18',
+        },
+      })
+      .json().id
+
+  const sin_deshacer = empezar()
+  expect((await api.avisoDeBorrarEntrenamiento(sin_deshacer)).intercambio).toMatchObject({
+    fecha: '2026-09-18',
+    tocaba: { nombre: 'Pull' },
+  })
+  await api.borrarEntrenamiento(sin_deshacer, [])
+  expect(dias_cambiados(cliente)).toHaveLength(2)
+
+  // Se vuelve al programa para el segundo intercambio.
+  for (const fecha of ['2026-09-16', '2026-09-18']) {
+    esperar_estado(cliente.delete(`/plan/excepciones/${fecha}`), 204)
+  }
+  const sesion = empezar()
+  await api.borrarEntrenamiento(sesion, [], true)
+  expect(cliente.get(`/entrenamientos/${sesion}`).status_code).toBe(404)
+  expect(dias_cambiados(cliente)).toEqual([])
+})
+
+test('conocidas_llega_con_su_nombre_en_los_dos_borrados_tambien_vacia', async () => {
+  // Sin llegar, la ruta da 422 («Falta decir…» o «Field required»); con la lista vacía llegando
+  // bien, protege de verdad (409 si hay series) o deja borrar lo que está vacío.
+  const { cliente, api, sesiones, push, press } = conHistorial()
+  const sesion = sesiones['2026-09-14']
+  esperar_estado(serie_en(cliente, sesion, press, { numero: 2 }), 201)
+  const [hueco] = (await api.rutina(push)).slots.map((h) => h.id)
+  const series = (await api.entrenamiento(sesion)).series
+  const del_hueco = series.filter((s) => s.slot_id === hueco).map((s) => s.id)
+
+  await expect(api.borrarEntrenamiento(sesion, [])).rejects.toMatchObject({
+    estado: 409,
+    detalle: expect.objectContaining({ campo: 'series' }),
+  })
+  await expect(api.borrarSeriesDelHueco(sesion, hueco, [])).rejects.toMatchObject({
+    estado: 409,
+    detalle: expect.objectContaining({ campo: 'series' }),
+  })
+  expect((await api.entrenamiento(sesion)).series).toHaveLength(series.length)
+
+  // Varias, separadas por comas: todas cuentan como conocidas.
+  expect(del_hueco.length).toBeGreaterThan(0)
+  await api.borrarSeriesDelHueco(sesion, hueco, del_hueco)
+  await api.borrarEntrenamiento(
+    sesion,
+    series.map((s) => s.id),
+  )
+  expect(cliente.get(`/entrenamientos/${sesion}`).status_code).toBe(404)
+
+  // Vacía y sin series que proteger: llega y vale.
+  const vacia = entrenar(cliente, '2026-09-16').json().id
+  await api.borrarEntrenamiento(vacia, [])
+  expect(cliente.get(`/entrenamientos/${vacia}`).status_code).toBe(404)
 })

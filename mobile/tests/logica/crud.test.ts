@@ -13,6 +13,7 @@ import {
   SERIE_DEL_DIA_YA_NO_EXISTE,
   SERIE_YA_NO_EXISTE,
   alternativa,
+  borrar_sesion,
   crear_ejercicio,
   crear_rutina,
   cuerpo_de_hueco as _hueco,
@@ -410,7 +411,7 @@ test('cancelar_una_sesion_la_borra_con_sus_series', () => {
     json: _serie(cliente, entrenamiento_id, banca),
   })
 
-  expect(cliente.delete(`/entrenamientos/${entrenamiento_id}`).status_code).toBe(204)
+  expect(borrar_sesion(cliente, entrenamiento_id).status_code).toBe(204)
 
   expect(cliente.get(`/entrenamientos/${entrenamiento_id}`).status_code).toBe(404)
   expect(cliente.get(`/ejercicios/${banca}/historial`).json()).toEqual([])
@@ -1049,8 +1050,14 @@ const NO_EXISTE: [string, string, string | null, string][] = [
   ['get', '/entrenamientos/{X}', null, NO_HAY_SESION],
   ['put', '/entrenamientos/{X}', 'sesion', NO_HAY_SESION],
   ['put', '/entrenamientos/{sesion}', 'serie del dia', SERIE_DEL_DIA_YA_NO_EXISTE],
-  ['delete', '/entrenamientos/{X}/series?slot_id={hueco}', null, NO_HAY_SESION],
-  ['delete', '/entrenamientos/{sesion}/series?slot_id={X}', null, NO_HAY_HUECO_DE_LA_SESION],
+  ['delete', '/entrenamientos/{X}/series?slot_id={hueco}&conocidas=', null, NO_HAY_SESION],
+  [
+    'delete',
+    '/entrenamientos/{sesion}/series?slot_id={X}&conocidas=',
+    null,
+    NO_HAY_HUECO_DE_LA_SESION,
+  ],
+  // Sin `conocidas`: que falte se mira después de saber que la sesión existe.
   ['delete', '/entrenamientos/{X}', null, NO_HAY_SESION],
   ['post', '/entrenamientos/{X}/terminar', null, NO_HAY_SESION],
   ['post', '/entrenamientos/{X}/series', 'serie', NO_HAY_SESION],
@@ -1084,7 +1091,7 @@ test.each(NO_EXISTE)(
       rutina: { nombre: 'Empuje' },
       hueco: _hueco(hay.ejercicio),
       sesion: { fecha: FECHA },
-      'serie del dia': { fecha: FECHA, series: [{ id: INEXISTENTE, ...serie }] },
+      'serie del dia': { fecha: FECHA, series: [{ id: INEXISTENTE, ...serie }], conocidas: [] },
       serie,
     }
     const argumentos = cuerpo === null ? {} : { json: cuerpos[cuerpo] }

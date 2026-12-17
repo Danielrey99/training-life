@@ -126,16 +126,11 @@ export function TusDatos() {
   async function importar() {
     setFallo(null)
     setHecho(null)
-    let texto: string | null
-    try {
-      texto = await elegirArchivo()
-    } catch (error) {
-      fallar(error)
-      return
-    }
-    if (texto === null) return
+    // Desde antes de abrir el selector: un segundo toque abriría otro y daría un fallo.
     setOcupado(true)
     try {
+      const texto = await elegirArchivo()
+      if (texto === null) return
       let archivo: unknown
       try {
         archivo = JSON.parse(texto)

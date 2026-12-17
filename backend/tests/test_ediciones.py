@@ -12,11 +12,13 @@ from decimal import Decimal
 import pytest
 
 from app.ediciones import (
+    aviso_de_series_sin_ver,
     cambios_de_series,
     dias_que_cambian,
     mezcla_en_hueco,
     motivo_de_la_fecha,
     reparto_del_orden,
+    series_sin_ver,
 )
 from tests.ayudas import no_seguias_el_programa, solo_puede_ir
 
@@ -125,6 +127,40 @@ def test_el_peso_se_compara_como_numero():
     pedida = {"id": 1, **guardada(peso="62.5")}
 
     assert cambios_de_series({1: guardada(peso="62.50")}, [pedida]) == ([], [], [], [])
+
+
+# --- series_sin_ver --------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "a_borrar, conocidas, sin_ver",
+    [
+        ([3, 5, 8], {3, 8}, [5]),
+        ([3, 5], set(), [3, 5]),
+        ([3, 5], {5, 3}, []),
+        # Conocer una que no se borra (o que ya no existe) no quita ni añade nada.
+        ([3], {3, 99}, []),
+        ([], {1}, []),
+    ],
+    ids=[
+        "falta una",
+        "no conocía ninguna",
+        "todas conocidas",
+        "conocida de más",
+        "nada que borrar",
+    ],
+)
+def test_series_sin_ver_da_las_que_se_borrarian_sin_conocerlas(a_borrar, conocidas, sin_ver):
+    assert series_sin_ver(a_borrar, conocidas) == sin_ver
+
+
+def test_el_aviso_de_series_sin_ver_en_singular_y_plural():
+    assert aviso_de_series_sin_ver("Este día", 1, "no se ha guardado nada.") == (
+        "Este día tiene una serie que no salía en esta pantalla, así que no se ha guardado nada."
+    )
+    assert aviso_de_series_sin_ver("Esta sesión", 2, "no se ha borrado.") == (
+        "Esta sesión tiene 2 series que no salían en esta pantalla, así que no se ha borrado."
+    )
 
 
 # --- mezcla_en_hueco -----------------------------------------------------------

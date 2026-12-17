@@ -9,7 +9,7 @@ hoy: un mes de hace un año se compara con el plan de entonces.
 """
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal
 
 from fastapi import HTTPException, status
@@ -184,12 +184,22 @@ def buscar_excepcion(db: Session, fecha: date) -> ExcepcionDelPlan | None:
     return db.scalar(select(ExcepcionDelPlan).where(ExcepcionDelPlan.fecha == fecha))
 
 
-def poner_excepcion(db: Session, fecha: date, rutina_id: int | None) -> None:
-    """Cambia a mano lo que toca un día (sin confirmar la transacción)."""
+def poner_excepcion(
+    db: Session, fecha: date, rutina_id: int | None, cuando: datetime | None = None
+) -> None:
+    """Cambia a mano lo que toca un día (sin confirmar la transacción).
+
+    `cuando` lo manda `intercambiar`: el instante de la sesión que se empieza, que queda
+    como marca de que el día lo cambió ese intercambio (ver `dias_intercambiados`). Por
+    eso se pone aunque la rutina no cambie.
+    """
     # Se busca antes y se actualiza, en vez de insertar y dejar que la unicidad de
     # la fecha salte en la base de datos con un error crudo.
     excepcion = buscar_excepcion(db, fecha)
+    marca = {} if cuando is None else {"created_at": cuando, "updated_at": cuando}
     if excepcion is None:
-        db.add(ExcepcionDelPlan(fecha=fecha, rutina_id=rutina_id))
+        db.add(ExcepcionDelPlan(fecha=fecha, rutina_id=rutina_id, **marca))
     else:
         excepcion.rutina_id = rutina_id
+        if cuando is not None:
+            excepcion.updated_at = cuando

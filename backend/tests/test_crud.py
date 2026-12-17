@@ -15,6 +15,7 @@ from tests.ayudas import (
     SERIE_DEL_DIA_YA_NO_EXISTE,
     SERIE_YA_NO_EXISTE,
     alternativa,
+    borrar_sesion,
     crear_ejercicio,
     crear_rutina,
     ejercicio_oculto,
@@ -359,7 +360,7 @@ def test_cancelar_una_sesion_la_borra_con_sus_series(cliente, grupo_muscular_id)
         f"/entrenamientos/{entrenamiento_id}/series", json=_serie(cliente, entrenamiento_id, banca)
     )
 
-    assert cliente.delete(f"/entrenamientos/{entrenamiento_id}").status_code == 204
+    assert borrar_sesion(cliente, entrenamiento_id).status_code == 204
 
     assert cliente.get(f"/entrenamientos/{entrenamiento_id}").status_code == 404
     assert cliente.get(f"/ejercicios/{banca}/historial").json() == []
@@ -1056,8 +1057,14 @@ NO_HAY_HUECO_DE_LA_SESION = "Ese ejercicio no está en la rutina de esta sesión
         ("get", "/entrenamientos/{X}", None, NO_HAY_SESION),
         ("put", "/entrenamientos/{X}", "sesion", NO_HAY_SESION),
         ("put", "/entrenamientos/{sesion}", "serie del dia", SERIE_DEL_DIA_YA_NO_EXISTE),
-        ("delete", "/entrenamientos/{X}/series?slot_id={hueco}", None, NO_HAY_SESION),
-        ("delete", "/entrenamientos/{sesion}/series?slot_id={X}", None, NO_HAY_HUECO_DE_LA_SESION),
+        ("delete", "/entrenamientos/{X}/series?slot_id={hueco}&conocidas=", None, NO_HAY_SESION),
+        (
+            "delete",
+            "/entrenamientos/{sesion}/series?slot_id={X}&conocidas=",
+            None,
+            NO_HAY_HUECO_DE_LA_SESION,
+        ),
+        # Sin `conocidas`: que falte se mira después de saber que la sesión existe.
         ("delete", "/entrenamientos/{X}", None, NO_HAY_SESION),
         ("post", "/entrenamientos/{X}/terminar", None, NO_HAY_SESION),
         ("post", "/entrenamientos/{X}/series", "serie", NO_HAY_SESION),
@@ -1092,7 +1099,11 @@ def test_leer_o_modificar_algo_que_no_existe_da_404_con_su_mensaje(
         "rutina": {"nombre": "Empuje"},
         "hueco": _hueco(hay["ejercicio"]),
         "sesion": {"fecha": FECHA},
-        "serie del dia": {"fecha": FECHA, "series": [{"id": INEXISTENTE, **serie}]},
+        "serie del dia": {
+            "fecha": FECHA,
+            "series": [{"id": INEXISTENTE, **serie}],
+            "conocidas": [],
+        },
         "serie": serie,
     }
     argumentos = {} if cuerpo is None else {"json": cuerpos[cuerpo]}

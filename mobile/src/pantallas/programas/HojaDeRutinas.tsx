@@ -7,10 +7,12 @@
  * demás por orden alfabético: así las de siempre salen arriba. Sin color: una rutina solo lo
  * tiene puesta en un día, y es el de ese día (decisión del autor).
  */
+import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { Hoja } from '../../componentes/Hoja'
 import { Icono } from '../../componentes/Icono'
+import { api } from '../../plataforma/api'
 import type { ProgramaDia, Rutina } from '../../logica/tipos'
 import { useColores } from '../../tema'
 import { ejercicios, nombreDelDiaSemana, sinEjercicios } from '../../utiles/textos'
@@ -39,6 +41,22 @@ export function HojaDeRutinas({
   alCrearNueva,
 }: Props) {
   const c = useColores()
+  // Sin ninguna a la vista, se mira si es porque están ocultas.
+  const ninguna = rutinas.length === 0
+  const [hayOcultas, setHayOcultas] = useState(false)
+  useEffect(() => {
+    if (!ninguna) return
+    let vigente = true
+    api
+      .rutinas({ ocultas: true })
+      .then((ocultas) => vigente && setHayOcultas(ocultas.length > 0))
+      // Si falla, se queda el texto de siempre: la hoja sigue sirviendo para crear una.
+      .catch(() => undefined)
+    return () => {
+      vigente = false
+    }
+  }, [ninguna])
+
   const porId = new Map(rutinas.map((rutina) => [rutina.id, rutina]))
   const primero: Rutina[] = []
   for (const dia of [...(diasDelActivo ?? [])].sort((a, b) => a.dia_semana - b.dia_semana)) {
@@ -58,9 +76,9 @@ export function HojaDeRutinas({
       }
       alCerrar={alCerrar}
     >
-      {rutinas.length === 0 && (
+      {ninguna && (
         <Text style={[estilos.vacia, { color: c.textoTenue, borderTopColor: c.borde }]}>
-          Todavía no tienes rutinas.
+          {hayOcultas ? 'Todas tus rutinas están ocultas.' : 'Todavía no tienes rutinas.'}
         </Text>
       )}
       {[...primero, ...resto].map((rutina) => (

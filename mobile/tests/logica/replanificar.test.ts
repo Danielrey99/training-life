@@ -12,7 +12,7 @@
  * Todos parten de la semana de `apoyo/semana.ts`: hoy es el miércoles 16 de septiembre de
  * 2026, con Push los lunes, Pull los miércoles y Leg los viernes.
  */
-import { cambiar_dias, planificar, rango_invertido } from '../apoyo/ayudas'
+import { cambiar_dias, crear_programa, planificar, rango_invertido } from '../apoyo/ayudas'
 import { crearCliente, type Entorno } from '../apoyo/cliente'
 import { grupo_muscular_id as grupoMuscular, ppl as montarPpl } from '../apoyo/conftest'
 import { insertar } from '../apoyo/filas'
@@ -394,6 +394,82 @@ test.each(['desde', 'hasta'])('el_aviso_sin_alguna_de_las_fechas_da_422 (%s)', (
   expect(aviso.status_code).toBe(422)
   expect(aviso.json().detail[0].loc).toEqual(['query', falta])
 })
+
+test('tras_intercambiar_no_se_restablece_un_dia_suelto_pero_si_la_semana', () => {
+  // El Pull de hoy se hizo el lunes, y hoy se empieza el Leg del viernes intercambiando: el
+  // Pull del lunes pasa al viernes y la sesión de hoy cuenta hoy. Restablecer solo hoy dejaría
+  // el Leg sin ningún día (el viernes sigue cambiado a Pull): 409. Restablecer la semana
+  // devuelve los dos días, y las dos sesiones se cruzan: hoy lo cuenta la del lunes, y el
+  // viernes, la de hoy.
+  const pull = hecha(LUNES_14, ppl.Pull, HOY)
+  const respuesta = cliente.post('/entrenamientos', {
+    json: { rutina_id: ppl.Leg, fecha: HOY, cubre_fecha: HOY, intercambiar_con: VIERNES_18 },
+  })
+  expect([respuesta.status_code, respuesta.text]).toEqual([201, respuesta.text])
+  const leg = respuesta.json().id
+
+  const suelto = cliente.delete(`/plan/excepciones/${HOY}`)
+
+  expect([suelto.status_code, suelto.text]).toEqual([409, suelto.text])
+  expect(suelto.json().detail).toEqual(sin_dia_para_ella(HOY, HOY, 'Leg', leg))
+  expect([cubre(cliente, pull), cubre(cliente, leg)]).toEqual([VIERNES_18, HOY])
+
+  expect(aviso_de_restablecer(HOY, DOMINGO_20).json()).toEqual({
+    se_restablecen: [HOY, VIERNES_18],
+    se_quedan: [],
+  })
+  expect(restablecer(HOY, DOMINGO_20).status_code).toBe(204)
+
+  expect(fechas_cambiadas()).toEqual([])
+  const dias = seguimiento(cliente, HOY, VIERNES_18)
+  expect(
+    [HOY, VIERNES_18].map((d) => [
+      dias[d].rutina.nombre,
+      dias[d].estado,
+      dias[d].cubierto_por.entrenamiento_id,
+    ]),
+  ).toEqual([
+    ['Pull', 'movido', pull],
+    ['Leg', 'movido', leg],
+  ])
+})
+
+test.each([
+  ['el-nuevo-tiene-leg-el-domingo', [[7, 'Leg']], true],
+  ['el-nuevo-no-tiene-leg', [[7, 'Push']], false],
+  ['sin-programa', null, false],
+] as [string, [number, string][] | null, boolean][])(
+  'tras_cambiar_de_programa_restablecer_mira_el_programa_de_ahora (%s)',
+  (_, dias_del_nuevo, se_mueve) => {
+    // El sábado se puso Leg a mano y se adelantó el martes; hoy se deja el programa (por otro,
+    // o sin ninguno) conservando el cambio. La sesión sigue contando el sábado. Al
+    // restablecer, el Leg del viernes del programa de antes ya no vale: solo se mueve si el
+    // programa de ahora tiene otro Leg esta semana.
+    expect(planificar(cliente, SABADO_19, ppl.Leg).status_code).toBe(200)
+    const adelantada = hecha(MARTES_15, ppl.Leg, SABADO_19)
+    if (dias_del_nuevo === null) {
+      expect(cliente.post(`/programas/${programa_id()}/desactivar`).status_code).toBe(200)
+    } else {
+      const dias = dias_del_nuevo.map(([dia, rutina]): [number, number] => [dia, ppl[rutina]])
+      crear_programa(cliente, { nombre: 'Nuevo', dias, activar: true })
+    }
+    const sabado = seguimiento(cliente, SABADO_19)[SABADO_19]
+    expect([sabado.estado, sabado.cubierto_por.entrenamiento_id]).toEqual(['movido', adelantada])
+
+    const aviso = aviso_de_restablecer(HOY, DOMINGO_20)
+
+    expect([aviso.status_code, aviso.text]).toEqual([200, aviso.text])
+    expect(aviso.json()).toEqual({
+      se_restablecen: se_mueve ? [SABADO_19] : [],
+      se_quedan: se_mueve ? [] : [se_queda(SABADO_19, ppl.Leg, 'Leg', adelantada, MARTES_15)],
+    })
+    expect(restablecer(HOY, DOMINGO_20).status_code).toBe(204)
+    const contado = se_mueve ? DOMINGO_20 : SABADO_19
+    expect(fechas_cambiadas()).toEqual(se_mueve ? [] : [SABADO_19])
+    expect(cubre(cliente, adelantada)).toBe(contado)
+    expect(seguimiento(cliente, contado)[contado].estado).toBe('movido')
+  },
+)
 
 // --- Editar el programa ---------------------------------------------------
 //

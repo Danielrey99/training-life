@@ -24,6 +24,7 @@ import type { DiaSemana, Programa, Rutina } from '../../logica/tipos'
 import { api } from '../../plataforma/api'
 import { useColores, type Colores } from '../../tema'
 import { fechaEnFrase, hoy } from '../../utiles/fechas'
+import { useSinGuardar } from '../../utiles/sinGuardar'
 import {
   avisoDeRutinasVacias,
   diasCambiadosAMano,
@@ -76,6 +77,7 @@ export function ProgramaNuevo() {
   const [lectura, setLectura] = useState(0)
   const [descartando, setDescartando] = useState(false)
   const escrito = hayAlgoEnElPrograma(borrador)
+  useSinGuardar(escrito)
 
   // También al volver de crear una rutina, para que salga en la hoja de los demás días.
   useFocusEffect(

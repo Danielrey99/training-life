@@ -12,11 +12,14 @@ import pytest
 
 from app.seguimiento import borrar_descartables
 from tests.ayudas import (
+    borrar_sesion,
     consultas_de,
     crear_ejercicio,
     crear_rutina,
+    en_la_consulta,
     en_texto,
     entrenar,
+    ids_de_series,
     rango_invertido,
     serie_en,
     todavia_no_ha_llegado,
@@ -232,7 +235,7 @@ def test_borrar_con_si_vacia_no_toca_una_sesion_con_series(cliente, grupo_muscul
         "Esta sesión ya tiene series apuntadas, así que no se ha borrado."
     )
     assert len(cliente.get(f"/entrenamientos/{sesion['id']}").json()["series"]) == 1
-    assert cliente.delete(f"/entrenamientos/{sesion['id']}").status_code == 204
+    assert borrar_sesion(cliente, sesion["id"]).status_code == 204
 
 
 def test_borrar_con_si_vacia_una_sesion_que_no_existe_da_404(cliente):
@@ -258,6 +261,120 @@ def test_salir_de_un_dia_pasado_registrado_sin_series_lo_deja_sin_hacer(cliente,
     assert respuesta.status_code == 204
     assert cliente.get("/entrenamientos").json() == []
     assert seguimiento(cliente, LUNES_14)[LUNES_14]["estado"] == "sin_hacer"
+
+
+# --- Borrar una sesión: solo con las series que se han visto -----------------------
+#
+# Con la sesión abierta en dos pestañas, la que borra puede no enseñar una serie
+# apuntada en la otra. Antes se borraba con las demás, sin que nadie la hubiera visto.
+
+
+def con_series(cliente, grupo_muscular_id, cuantas) -> tuple[dict, list[int]]:
+    """Una sesión de ayer con esas series de Press banca: cómo se lee y sus ids."""
+    sesion_id = empezar(cliente, AYER)["id"]
+    press = crear_ejercicio(cliente, grupo_muscular_id)
+    for numero in range(1, cuantas + 1):
+        assert serie_en(cliente, sesion_id, press, numero=numero).status_code == 201
+    return leida(cliente, sesion_id), ids_de_series(cliente, sesion_id)
+
+
+def leida(cliente, sesion_id) -> dict:
+    respuesta = cliente.get(f"/entrenamientos/{sesion_id}")
+    assert respuesta.status_code == 200, respuesta.text
+    return respuesta.json()
+
+
+@pytest.mark.parametrize(
+    "vistas, sin_ver",
+    [(2, "una serie que no salía"), (1, "2 series que no salían"), (0, "3 series que no salían")],
+    ids=["falta una", "faltan dos", "no salía ninguna"],
+)
+def test_borrar_una_sesion_con_una_serie_sin_ver_da_409_y_no_la_borra(
+    cliente, grupo_muscular_id, vistas, sin_ver
+):
+    """Con `conocidas` vacío, la pantalla dice que no enseñaba ninguna: también protege."""
+    sesion, ids = con_series(cliente, grupo_muscular_id, 3)
+
+    respuesta = borrar_sesion(cliente, sesion["id"], conocidas=ids[:vistas])
+
+    assert respuesta.status_code == 409, respuesta.text
+    assert respuesta.json()["detail"] == {
+        "mensaje": f"Esta sesión tiene {sin_ver} en esta pantalla, así que no se ha borrado."
+        " Revisa las series y vuelve a intentarlo.",
+        "campo": "series",
+    }
+    assert leida(cliente, sesion["id"]) == sesion
+
+
+def test_borrar_una_sesion_con_todas_sus_series_conocidas_la_borra(cliente, grupo_muscular_id):
+    """Una conocida que ya no existe (borrada en la otra pestaña) no estorba."""
+    sesion, ids = con_series(cliente, grupo_muscular_id, 3)
+    borrada = cliente.delete(f"/entrenamientos/{sesion['id']}/series/{ids[0]}")
+    assert borrada.status_code == 204
+
+    respuesta = borrar_sesion(cliente, sesion["id"], conocidas=ids)
+
+    assert respuesta.status_code == 204, respuesta.text
+    assert cliente.get(f"/entrenamientos/{sesion['id']}").status_code == 404
+
+
+def test_borrar_una_sesion_con_las_mismas_series_en_numero_pero_otras_da_409(
+    cliente, grupo_muscular_id
+):
+    """En la otra pestaña se borra una y se apunta otra: la cuenta cuadra, pero la nueva
+    no se ha visto. Por eso se mandan los ids y no cuántas había.
+    """
+    sesion, ids = con_series(cliente, grupo_muscular_id, 2)
+    press = sesion["series"][0]["ejercicio"]["id"]
+    assert cliente.delete(f"/entrenamientos/{sesion['id']}/series/{ids[1]}").status_code == 204
+    assert serie_en(cliente, sesion["id"], press, numero=2).status_code == 201
+    antes = leida(cliente, sesion["id"])
+    assert len(antes["series"]) == len(ids)
+
+    respuesta = borrar_sesion(cliente, sesion["id"], conocidas=ids)
+
+    assert respuesta.status_code == 409, respuesta.text
+    assert respuesta.json()["detail"] == {
+        "mensaje": "Esta sesión tiene una serie que no salía en esta pantalla, así que no se ha"
+        " borrado. Revisa las series y vuelve a intentarlo.",
+        "campo": "series",
+    }
+    assert leida(cliente, sesion["id"]) == antes
+
+
+@pytest.mark.parametrize("cuantas", [0, 1])
+def test_borrar_una_sesion_sin_decir_las_conocidas_da_422_y_no_la_borra(
+    cliente, grupo_muscular_id, cuantas
+):
+    """Obligatorio también sin series: si no, quien se olvidara de mandarlo no se
+    enteraría hasta borrar lo que no debe.
+    """
+    sesion, _ = con_series(cliente, grupo_muscular_id, cuantas)
+
+    respuesta = cliente.delete(f"/entrenamientos/{sesion['id']}")
+
+    assert (respuesta.status_code, respuesta.json()["detail"]) == (
+        422,
+        "Falta decir qué series tiene la sesión que se va a borrar.",
+    )
+    assert leida(cliente, sesion["id"]) == sesion
+
+
+@pytest.mark.parametrize(
+    "mal", ["{},", ",{}", "{0},,{0}", "{0}, {0}", "{0};{0}", "-{}", "{}.0", "x"]
+)
+def test_borrar_una_sesion_con_conocidas_mal_escritas_da_422(cliente, grupo_muscular_id, mal):
+    sesion, ids = con_series(cliente, grupo_muscular_id, 1)
+
+    respuesta = cliente.delete(
+        f"/entrenamientos/{sesion['id']}", params={"conocidas": mal.format(en_la_consulta(ids))}
+    )
+
+    assert respuesta.status_code == 422, respuesta.text
+    assert [(e["loc"], e["type"]) for e in respuesta.json()["detail"]] == [
+        (["query", "conocidas"], "string_pattern_mismatch")
+    ]
+    assert leida(cliente, sesion["id"]) == sesion
 
 
 def test_borrar_descartables_borra_las_vacias_que_ya_no_estan_en_curso(cliente, sesion_bd):
@@ -333,7 +450,7 @@ def test_borrar_con_si_vacia_no_toca_una_sesion_sin_series_con_nota(cliente):
     assert respuesta.status_code == 409
     assert respuesta.json()["detail"] == "Esta sesión tiene una nota, así que no se ha borrado."
     assert cliente.get(f"/entrenamientos/{sesion['id']}").json()["notas"] == NOTA
-    assert cliente.delete(f"/entrenamientos/{sesion['id']}").status_code == 204
+    assert borrar_sesion(cliente, sesion["id"]).status_code == 204
     assert cliente.get(f"/entrenamientos/{sesion['id']}").status_code == 404
 
 
@@ -660,7 +777,7 @@ def test_el_listado_no_hace_mas_consultas_con_sesiones_de_mas_rutinas(cliente):
     cinco_sesiones([una] * 5)
     con_una_rutina = consultas_de(lambda: cliente.get("/entrenamientos"))
     for sesion in cliente.get("/entrenamientos").json():
-        assert cliente.delete(f"/entrenamientos/{sesion['id']}").status_code == 204
+        assert borrar_sesion(cliente, sesion["id"]).status_code == 204
     cinco_sesiones([crear_rutina(cliente, f"Rutina {n}") for n in range(5)])
     con_cinco_rutinas = consultas_de(lambda: cliente.get("/entrenamientos"))
 

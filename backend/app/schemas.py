@@ -410,7 +410,8 @@ class EntrenamientoCreate(EntrenamientoBase):
     cubre_fecha: date | None = None
     # Solo al empezar hoy lo que toca otro día: antes de crear la sesión, lo de hoy y
     # lo de ese día se intercambian, todo en una sola transacción (ver
-    # `crear_entrenamiento`). No se guarda: la sesión no lo recuerda.
+    # `crear_entrenamiento`). No se guarda en la sesión: los dos días quedan marcados con
+    # su instante (ver `dias_intercambiados`).
     intercambiar_con: date | None = None
 
 
@@ -427,16 +428,23 @@ class EntrenamientoUpdate(EntrenamientoBase):
     series como deben quedar (las guardadas que no llegan se borran). Sin `series`, no
     se tocan: es lo que manda la nota de la sesión en curso.
 
+    Con `series`, también `conocidas`: los ids de las que tenía el día al empezar a
+    editarlo. Si se fuera a borrar otra, no se guarda nada. Es obligatorio porque sin él
+    un cliente que no lo mande borraría en silencio lo añadido en otro sitio.
+
     `series` va aquí y no en `EntrenamientoBase`, como `slots` en `RutinaCreate`.
     """
 
     series: list[SerieDelDia] | None = None
+    conocidas: list[int] | None = None
 
     @model_validator(mode="after")
     def _validar_sin_repetir(self):
         ids = [serie.id for serie in self.series or [] if serie.id is not None]
         if len(ids) != len(set(ids)):
             raise ValueError("Hay series repetidas.")
+        if self.series is not None and self.conocidas is None:
+            raise ValueError("Falta decir qué series tenía el día al empezar a editarlo.")
         return self
 
 
@@ -451,6 +459,20 @@ class RutinaMinima(BaseModel):
     id: int
     nombre: str
     oculto_desde: date | None
+
+
+class IntercambioOut(BaseModel):
+    """El *Intercambiar* con que se empezó una sesión: con qué día y qué tocaba hoy."""
+
+    fecha: date
+    tocaba: RutinaMinima
+
+
+class AvisoDeBorrarEntrenamientoOut(BaseModel):
+    """Lo que hace falta para preguntar al cancelar la sesión."""
+
+    # Nulo si no se empezó intercambiando, o si ya no se puede deshacer.
+    intercambio: IntercambioOut | None
 
 
 class EntrenamientoOut(EntrenamientoBase):

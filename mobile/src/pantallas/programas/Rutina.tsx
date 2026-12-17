@@ -34,6 +34,8 @@ import { api } from '../../plataforma/api'
 import { loQueSePierdeDeLaRutina } from '../../reglasDePantalla/loQueSePierde'
 import { RADIO, useColores, type Colores } from '../../tema'
 import { fechaCompleta } from '../../utiles/fechas'
+import { useSinGuardar } from '../../utiles/sinGuardar'
+import { pararDescanso } from '../../utiles/temporizador'
 import { lineaDeAlternativas, objetivo } from '../../utiles/textos'
 import { ListaDeEjercicios, type FilaDeEjercicio } from './ListaDeEjercicios'
 
@@ -135,20 +137,22 @@ export function Rutina() {
     (nombre !== rutina.nombre ||
       orden.some((hueco, indice) => hueco.id !== visiblesEnOrden(rutina)[indice]?.id))
 
+  useSinGuardar(hayCambios)
+
   // El atrás de Android hace lo mismo que la flecha (decisión del autor). Mientras se edita,
   // con algo cambiado, pregunta antes de descartarlo, porque ese gesto se hace sin querer.
-  // Abierta desde la ficha de un ejercicio, vuelve a ella, como la flecha. Solo mientras se
+  // Abierta desde la ficha de un ejercicio o desde Entrenar, vuelve allí, como la flecha. Solo mientras se
   // ve: con uno de sus ejercicios abierto encima, el atrás es de ese.
   useFocusEffect(
     useCallback(() => {
-      if (!hayCambios && !ejercicio) return
+      if (!hayCambios && !ejercicio && desde !== 'entrenar') return
       const suscripcion = BackHandler.addEventListener('hardwareBackPress', () => {
         if (hayCambios) setDescartando(true)
         else volver()
         return true
       })
       return () => suscripcion.remove()
-    }, [hayCambios, ejercicio, volver]),
+    }, [hayCambios, ejercicio, desde, volver]),
   )
 
   if (error) {
@@ -463,6 +467,8 @@ export function Rutina() {
           alConfirmar={async () => {
             // Siempre en definitivo: sin historial, ese modo borra directo igual.
             await api.borrarRutina(id, 'definitivo')
+            // Con ella se va la sesión abierta, y su descanso avisaría de algo que ya no existe.
+            if (aviso.sesion_en_curso) pararDescanso()
             setPregunta(null)
             // A la lista de programas, como la web, aunque se viniera de un programa.
             router.dismissTo('/programas')

@@ -17,11 +17,14 @@ import {
   type FilaEntrenamiento,
 } from '../../src/logica/servicios/seguimiento'
 import {
+  borrar_sesion,
   crear_ejercicio,
   crear_rutina,
+  en_la_consulta,
   en_texto,
   esperar_estado,
   entrenar,
+  ids_de_series,
   rango_invertido,
   serie_en,
   todavia_no_ha_llegado,
@@ -261,7 +264,7 @@ test('borrar_con_si_vacia_no_toca_una_sesion_con_series', () => {
     'Esta sesión ya tiene series apuntadas, así que no se ha borrado.',
   )
   expect(cliente.get(`/entrenamientos/${sesion.id}`).json().series).toHaveLength(1)
-  expect(cliente.delete(`/entrenamientos/${sesion.id}`).status_code).toBe(204)
+  expect(borrar_sesion(cliente, sesion.id).status_code).toBe(204)
 })
 
 test('borrar_con_si_vacia_una_sesion_que_no_existe_da_404', () => {
@@ -291,6 +294,124 @@ test('salir_de_un_dia_pasado_registrado_sin_series_lo_deja_sin_hacer', () => {
   expect(cliente.get('/entrenamientos').json()).toEqual([])
   expect(seguimiento(cliente, LUNES_14)[LUNES_14].estado).toBe('sin_hacer')
 })
+
+// --- Borrar una sesión: solo con las series que se han visto -----------------------
+//
+// Con la sesión abierta en dos pestañas, la que borra puede no enseñar una serie apuntada en
+// la otra. Antes se borraba con las demás, sin que nadie la hubiera visto.
+
+/** Una sesión de ayer con esas series de Press banca: cómo se lee y sus ids. */
+function con_series(cliente: ClienteDeTest, grupo: number, cuantas: number): [any, number[]] {
+  const sesion_id = empezar(cliente, AYER).id
+  const press = crear_ejercicio(cliente, grupo)
+  for (let numero = 1; numero <= cuantas; numero++) {
+    expect(serie_en(cliente, sesion_id, press, { numero }).status_code).toBe(201)
+  }
+  return [leida(cliente, sesion_id), ids_de_series(cliente, sesion_id)]
+}
+
+function leida(cliente: ClienteDeTest, sesion_id: number): any {
+  const respuesta = cliente.get(`/entrenamientos/${sesion_id}`)
+  esperar_estado(respuesta, 200)
+  return respuesta.json()
+}
+
+test.each([
+  ['falta una', 2, 'una serie que no salía'],
+  ['faltan dos', 1, '2 series que no salían'],
+  ['no salía ninguna', 0, '3 series que no salían'],
+])(
+  'borrar_una_sesion_con_una_serie_sin_ver_da_409_y_no_la_borra (%s)',
+  (_caso, vistas, sin_ver) => {
+    // Con `conocidas` vacío, la pantalla dice que no enseñaba ninguna: también protege.
+    const { cliente } = entorno()
+    const [sesion, ids] = con_series(cliente, grupo_muscular_id(cliente), 3)
+
+    const respuesta = borrar_sesion(cliente, sesion.id, ids.slice(0, vistas))
+
+    esperar_estado(respuesta, 409)
+    expect(respuesta.json().detail).toEqual({
+      mensaje:
+        `Esta sesión tiene ${sin_ver} en esta pantalla, así que no se ha borrado.` +
+        ' Revisa las series y vuelve a intentarlo.',
+      campo: 'series',
+    })
+    expect(leida(cliente, sesion.id)).toEqual(sesion)
+  },
+)
+
+test('borrar_una_sesion_con_todas_sus_series_conocidas_la_borra', () => {
+  // Una conocida que ya no existe (borrada en la otra pestaña) no estorba.
+  const { cliente } = entorno()
+  const [sesion, ids] = con_series(cliente, grupo_muscular_id(cliente), 3)
+  esperar_estado(cliente.delete(`/entrenamientos/${sesion.id}/series/${ids[0]}`), 204)
+
+  const respuesta = borrar_sesion(cliente, sesion.id, ids)
+
+  esperar_estado(respuesta, 204)
+  expect(cliente.get(`/entrenamientos/${sesion.id}`).status_code).toBe(404)
+})
+
+test('borrar_una_sesion_con_las_mismas_series_en_numero_pero_otras_da_409', () => {
+  // En la otra pestaña se borra una y se apunta otra: la cuenta cuadra, pero la nueva no se ha
+  // visto. Por eso se mandan los ids y no cuántas había.
+  const { cliente } = entorno()
+  const [sesion, ids] = con_series(cliente, grupo_muscular_id(cliente), 2)
+  const press = sesion.series[0].ejercicio.id
+  expect(cliente.delete(`/entrenamientos/${sesion.id}/series/${ids[1]}`).status_code).toBe(204)
+  expect(serie_en(cliente, sesion.id, press, { numero: 2 }).status_code).toBe(201)
+  const antes = leida(cliente, sesion.id)
+  expect(antes.series).toHaveLength(ids.length)
+
+  const respuesta = borrar_sesion(cliente, sesion.id, ids)
+
+  esperar_estado(respuesta, 409)
+  expect(respuesta.json().detail).toEqual({
+    mensaje:
+      'Esta sesión tiene una serie que no salía en esta pantalla, así que no se ha borrado.' +
+      ' Revisa las series y vuelve a intentarlo.',
+    campo: 'series',
+  })
+  expect(leida(cliente, sesion.id)).toEqual(antes)
+})
+
+test.each([0, 1])(
+  'borrar_una_sesion_sin_decir_las_conocidas_da_422_y_no_la_borra (%s)',
+  (cuantas) => {
+    // Obligatorio también sin series: si no, quien se olvidara de mandarlo no se enteraría
+    // hasta borrar lo que no debe.
+    const { cliente } = entorno()
+    const [sesion] = con_series(cliente, grupo_muscular_id(cliente), cuantas)
+
+    const respuesta = cliente.delete(`/entrenamientos/${sesion.id}`)
+
+    expect([respuesta.status_code, respuesta.json().detail]).toEqual([
+      422,
+      'Falta decir qué series tiene la sesión que se va a borrar.',
+    ])
+    expect(leida(cliente, sesion.id)).toEqual(sesion)
+  },
+)
+
+test.each(['{},', ',{}', '{0},,{0}', '{0}, {0}', '{0};{0}', '-{}', '{}.0', 'x'])(
+  'borrar_una_sesion_con_conocidas_mal_escritas_da_422 (%s)',
+  (mal) => {
+    const { cliente } = entorno()
+    const [sesion, ids] = con_series(cliente, grupo_muscular_id(cliente), 1)
+
+    const respuesta = cliente.delete(`/entrenamientos/${sesion.id}`, {
+      params: {
+        conocidas: mal.replaceAll('{}', en_la_consulta(ids)).replaceAll('{0}', en_la_consulta(ids)),
+      },
+    })
+
+    esperar_estado(respuesta, 422)
+    expect(respuesta.json().detail.map((e: any) => [e.loc, e.type])).toEqual([
+      [['query', 'conocidas'], 'string_pattern_mismatch'],
+    ])
+    expect(leida(cliente, sesion.id)).toEqual(sesion)
+  },
+)
 
 test('borrar_descartables_borra_las_vacias_que_ya_no_estan_en_curso', () => {
   const { cliente, reloj, bd } = entorno()
@@ -363,7 +484,7 @@ test('borrar_con_si_vacia_no_toca_una_sesion_sin_series_con_nota', () => {
   expect(respuesta.status_code).toBe(409)
   expect(respuesta.json().detail).toBe('Esta sesión tiene una nota, así que no se ha borrado.')
   expect(cliente.get(`/entrenamientos/${sesion.id}`).json().notas).toBe(NOTA)
-  expect(cliente.delete(`/entrenamientos/${sesion.id}`).status_code).toBe(204)
+  expect(borrar_sesion(cliente, sesion.id).status_code).toBe(204)
   expect(cliente.get(`/entrenamientos/${sesion.id}`).status_code).toBe(404)
 })
 

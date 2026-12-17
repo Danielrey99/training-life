@@ -1,5 +1,5 @@
 import type { Ejercicio, HuecoDeRutina, Serie } from '../../api/tipos'
-import { objetivoDelEjercicio, seriesObjetivoDe } from '../programas/textos'
+import { esDelHueco, objetivoDelEjercicio, seriesObjetivoDe } from '../programas/textos'
 import { Icono } from '../../componentes/Icono'
 import { fechaCorta } from '../../utiles/fechas'
 import { pesoCorporalLegible, ritmoDeLaSerie, serieLarga } from '../../utiles/medidas'
@@ -28,6 +28,8 @@ type Props = {
   editandoId: number | null
   alEditar: (serieId: number | null) => void
   bloqueado: boolean
+  // La sesión es de un día pasado: sus series no son las de «hoy».
+  deOtroDia: boolean
   sesion: { id: number; fecha: string }
   guardar: (datos: SerieAGuardar, serieId?: number) => Promise<void>
   pedirBorrar: (serie: Serie, numero: number) => void
@@ -42,7 +44,8 @@ export function BloqueDeHueco(props: Props) {
   const hechas = series.length
   const objetivo = seriesObjetivoDe(hueco, elegido?.id)
   const completo = hechas >= objetivo
-  const comodin = elegido !== null && elegido.id !== hueco.ejercicio_principal.id
+  const comodin =
+    elegido !== null && elegido.id !== hueco.ejercicio_principal.id && esDelHueco(hueco, elegido.id)
 
   if (!abierto) {
     return (
@@ -81,6 +84,7 @@ function HuecoAbierto({
   editandoId,
   alEditar,
   bloqueado,
+  deOtroDia,
 }: Props) {
   // Si la serie que se editaba se borra, el formulario vuelve a ser el de una nueva.
   const editando = series.find((serie) => serie.id === editandoId) ?? null
@@ -101,7 +105,10 @@ function HuecoAbierto({
   // ejercicio oculto a mitad de sesión, tampoco (la API no deja elegir algo oculto).
   // Con otra edición abierta (la nota), el formulario de una nueva no se enseña.
   const ejercicioOculto = elegido !== null && elegido.oculto_desde !== null
-  const admiteNuevas = elegido !== null && !ejercicioOculto && !hueco.oculto_desde && !bloqueado
+  // Uno que se quitó de la rutina después de empezar, tampoco (la API no lo acepta).
+  const quitado = elegido !== null && !esDelHueco(hueco, elegido.id)
+  const admiteNuevas =
+    elegido !== null && !ejercicioOculto && !quitado && !hueco.oculto_desde && !bloqueado
   const comodines = hueco.alternativas.map((alternativa) => alternativa.ejercicio)
 
   async function guardarDesdeFormulario(datos: DatosDeSerie) {
@@ -131,7 +138,7 @@ function HuecoAbierto({
         <span className="hueco-nombre">{titulo}</span>
         {/* En un hueco oculto en la rutina no se apunta nada, con ningún ejercicio: cambiar
             solo borraría sus series. */}
-        {elegido && comodines.length > 0 && !bloqueado && !hueco.oculto_desde && (
+        {elegido && (comodines.length > 0 || quitado) && !bloqueado && !hueco.oculto_desde && (
           <SelectorDeEjercicio
             principal={hueco.ejercicio_principal}
             comodines={comodines}
@@ -171,7 +178,7 @@ function HuecoAbierto({
 
       {series.length > 0 && (
         <div className="hoy">
-          <span className="rotulo hoy-rotulo">Hoy</span>
+          <span className="rotulo hoy-rotulo">{deOtroDia ? 'Este día' : 'Hoy'}</span>
           <ul>
             {series.map((serie, indice) => (
               <li key={serie.id} className={serie.id === editandoId ? 'serie editando' : 'serie'}>
@@ -227,7 +234,14 @@ function HuecoAbierto({
         />
       )}
 
-      {ejercicioOculto && !hueco.oculto_desde && !editando && (
+      {quitado && !hueco.oculto_desde && !editando && (
+        <p className="nota">
+          {elegido.nombre} ya no está en la rutina. Puedes corregir sus series, pero no apuntar más.
+          Si eliges otro ejercicio con la flecha, estas series se borrarán.
+        </p>
+      )}
+
+      {ejercicioOculto && !quitado && !hueco.oculto_desde && !editando && (
         <p className="nota">
           {elegido.nombre} está oculto. Puedes corregir sus series, pero para apuntar más muéstralo
           desde la pestaña Ejercicios.
