@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 
-import { haySinGuardar } from '../utiles/sinGuardar'
+import { alSalirConElNavegador, haySinGuardar } from '../utiles/sinGuardar'
 import { Dialogo } from './Dialogo'
 import { Icono, type NombreIcono } from './Icono'
 
@@ -42,8 +42,13 @@ function esActiva(pestana: Pestana, ruta: string) {
 export function Pestanas() {
   const { pathname } = useLocation()
   const navegar = useNavigate()
-  // La pestaña que se ha tocado con algo sin guardar, mientras se pregunta.
-  const [destino, setDestino] = useState<string | null>(null)
+  // Cómo se iba a salir (una pestaña o el atrás del navegador) con algo sin guardar, mientras se
+  // pregunta.
+  const [salida, setSalida] = useState<{ salir: () => void } | null>(null)
+  useEffect(() => {
+    alSalirConElNavegador((salir) => setSalida({ salir }))
+    return () => alSalirConElNavegador(null)
+  }, [])
 
   return (
     <>
@@ -57,7 +62,7 @@ export function Pestanas() {
               onClick={(evento) => {
                 if (!haySinGuardar()) return
                 evento.preventDefault()
-                setDestino(pestana.destino)
+                setSalida({ salir: () => navegar(pestana.destino) })
               }}
               className={activa ? 'pestana activa' : 'pestana'}
               aria-current={activa ? 'page' : undefined}
@@ -68,7 +73,7 @@ export function Pestanas() {
           )
         })}
       </nav>
-      {destino !== null && (
+      {salida !== null && (
         <Dialogo
           titulo="¿Descartar los cambios?"
           cuerpo="Lo que has cambiado en esta pantalla no se guardará."
@@ -76,10 +81,10 @@ export function Pestanas() {
           cancelar="Seguir editando"
           peligro
           alConfirmar={async () => {
-            setDestino(null)
-            navegar(destino)
+            setSalida(null)
+            salida.salir()
           }}
-          alCancelar={() => setDestino(null)}
+          alCancelar={() => setSalida(null)}
         />
       )}
     </>
