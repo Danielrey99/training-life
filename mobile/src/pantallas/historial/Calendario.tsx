@@ -118,8 +118,10 @@ export function Calendario() {
   useAlSalirDeLaPestana(
     'historial',
     useCallback(() => {
-      navegacion.setParams({ mes: undefined })
       setLeyenda(false)
+      // Un momento después: a la vez que se deja la pestaña, este cambio anulaba el de
+      // `popToTopOnBlur`, y al volver seguía abierto el día o la progresión.
+      setTimeout(() => navegacion.setParams({ mes: undefined }), 300)
     }, [navegacion]),
   )
 
