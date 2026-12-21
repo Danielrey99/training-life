@@ -720,7 +720,7 @@ export function Dia() {
           <span>series</span>
         </div>
         <div className="cifra">
-          <span className="num cifra-valor">
+          <span className={volumen >= 9999.5 ? 'num cifra-valor larga' : 'num cifra-valor'}>
             {volumen.toLocaleString('es-ES', { maximumFractionDigits: 0, useGrouping: 'always' })}
             <small> {unidad()}</small>
           </span>

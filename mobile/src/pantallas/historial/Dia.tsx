@@ -528,7 +528,11 @@ export function Dia() {
               repeticiones tiene volumen 0, sin comparación. */}
           <View style={e.cifra}>
             {/* Con la letra grande de Android, la unidad bajaba a otra línea. */}
-            <Text style={e.cifraValor} maxFontSizeMultiplier={1}>
+            <Text
+              // Con cinco cifras («10.110 kg») no cabe en un teléfono estrecho.
+              style={[e.cifraValor, volumen >= 9999.5 && { fontSize: 20 }]}
+              maxFontSizeMultiplier={1}
+            >
               {conMiles(volumen)}
               <Text style={e.cifraPequena}> {unidad()}</Text>
             </Text>

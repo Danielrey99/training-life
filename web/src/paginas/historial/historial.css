@@ -104,7 +104,7 @@
   background: var(--superficie);
   border: 1px solid var(--borde);
   border-radius: var(--radio);
-  padding: 12px 14px;
+  padding: 12px 8px;
   font-size: 12.5px;
   color: var(--texto-tenue);
 }
@@ -114,6 +114,13 @@
   font-weight: 700;
   line-height: 1.2;
   color: var(--texto);
+}
+
+/* Un volumen de cinco cifras («10.110 kg») no cabía y bajaba la unidad a otra línea. */
+.cifra-valor.larga {
+  font-size: 20px;
+  line-height: 28.8px;
+  white-space: nowrap;
 }
 
 .cifra-valor.destacada {
