@@ -147,7 +147,7 @@ describe('resumenDeAjustes', () => {
   test('por_defecto_resume_lo_que_viene_puesto', () => {
     expect(resumenDeAjustes(POR_DEFECTO)).toEqual({
       unidades: 'Kilos y kilómetros',
-      descanso: 'Apagado',
+      sesion: 'Apagado',
       unoRM: 'Media de las series',
       apariencia: 'Tema automático y colores de los días',
     })
@@ -179,17 +179,34 @@ describe('resumenDeAjustes', () => {
   })
 
   test.each([
-    [180, '3 min'],
-    [90, '1 min 30 s'],
-    [15, '15 s'],
-  ])('descanso_activo_de_%p_segundos_se_dice_%p', (duracion, esperado) => {
+    [180, 'Descanso de 3 min'],
+    [90, 'Descanso de 1 min 30 s'],
+    [15, 'Descanso de 15 s'],
+  ])('solo_con_el_temporizador_de_%p_segundos_la_sesion_dice_%p', (duracion, esperado) => {
     const descanso = { ...POR_DEFECTO.descanso, activo: true, duracion }
-    expect(resumenDeAjustes({ ...POR_DEFECTO, descanso }).descanso).toBe(esperado)
+    expect(resumenDeAjustes({ ...POR_DEFECTO, descanso }).sesion).toBe(esperado)
   })
 
-  test('descanso_apagado_dice_apagado_aunque_tenga_duracion', () => {
+  test('solo_con_la_pantalla_encendida_la_sesion_lo_dice_sin_hablar_del_descanso', () => {
+    // El temporizador apagado conserva su duración, que no tiene que salir.
     const descanso = { ...POR_DEFECTO.descanso, activo: false, duracion: 90 }
-    expect(resumenDeAjustes({ ...POR_DEFECTO, descanso }).descanso).toBe('Apagado')
+    expect(resumenDeAjustes({ ...POR_DEFECTO, descanso, pantallaEncendida: true }).sesion).toBe(
+      'Pantalla encendida',
+    )
+  })
+
+  test('con_temporizador_y_pantalla_encendida_la_sesion_dice_las_dos_cosas', () => {
+    const descanso = { ...POR_DEFECTO.descanso, activo: true, duracion: 180 }
+    expect(resumenDeAjustes({ ...POR_DEFECTO, descanso, pantallaEncendida: true }).sesion).toBe(
+      'Descanso de 3 min, pantalla encendida',
+    )
+  })
+
+  test('sin_temporizador_ni_pantalla_encendida_dice_apagado_aunque_tenga_duracion', () => {
+    const descanso = { ...POR_DEFECTO.descanso, activo: false, duracion: 90 }
+    expect(resumenDeAjustes({ ...POR_DEFECTO, descanso, pantallaEncendida: false }).sesion).toBe(
+      'Apagado',
+    )
   })
 
   test('mejor_serie', () => {

@@ -61,6 +61,19 @@ export function falloDelObjetivo(textos: TextosDelObjetivo, porDuracion: boolean
 
 const TEMAS = { oscuro: 'Tema oscuro', claro: 'Tema claro', sistema: 'Tema automático' }
 
+/**
+ * «Durante la sesión», en el menú: lo que está encendido («Descanso de 3 min, pantalla
+ * encendida») o «Apagado».
+ */
+function resumenDeLaSesion(ajustes: Ajustes) {
+  const partes = []
+  if (ajustes.descanso.activo)
+    partes.push(`Descanso de ${duracionLegible(ajustes.descanso.duracion)}`)
+  if (ajustes.pantallaEncendida)
+    partes.push(partes.length ? 'pantalla encendida' : 'Pantalla encendida')
+  return partes.length ? partes.join(', ') : 'Apagado'
+}
+
 /** Lo que dice cada fila del menú de Ajustes debajo de su nombre: lo que está puesto. */
 export function resumenDeAjustes(ajustes: Ajustes) {
   const peso = ajustes.unidad === 'kg' ? 'Kilos' : 'Libras'
@@ -70,7 +83,7 @@ export function resumenDeAjustes(ajustes: Ajustes) {
       ajustes.pesoCorporal === null
         ? `${peso} y ${distancia}`
         : `${peso}, ${distancia} y ${pesoLegible(ajustes.pesoCorporal)} ${ajustes.unidad} de peso corporal`,
-    descanso: ajustes.descanso.activo ? duracionLegible(ajustes.descanso.duracion) : 'Apagado',
+    sesion: resumenDeLaSesion(ajustes),
     unoRM: ajustes.unoRM === 'media' ? 'Media de las series' : 'Mejor serie',
     apariencia: `${TEMAS[ajustes.tema]} y colores de los días`,
   }

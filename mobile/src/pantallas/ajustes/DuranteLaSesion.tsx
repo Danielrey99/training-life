@@ -1,8 +1,9 @@
 /**
- * Ajustes, «Descanso entre series». Puerto de
- * `web/src/paginas/ajustes/AjustesDescanso.tsx`, con el aviso con la pantalla apagada y el
- * permiso de Android. Apagado (lo de por defecto), solo el interruptor: el temporizador no
- * aparece en ningún otro sitio (decisión del autor).
+ * Ajustes, «Durante la sesión»: la pantalla encendida y el temporizador de descanso. Puerto
+ * de `web/src/paginas/ajustes/DuranteLaSesion.tsx`, con el aviso con la pantalla apagada y
+ * el permiso de Android. La pantalla va arriba porque no se despliega. Con el temporizador
+ * apagado (lo de por defecto), solo su interruptor: no aparece en ningún otro sitio
+ * (decisión del autor).
  */
 import { useRef, useState } from 'react'
 import { Linking, StyleSheet, Text } from 'react-native'
@@ -21,6 +22,9 @@ import {
 } from '../../utiles/ajustes'
 import { pararDescanso } from '../../utiles/temporizador'
 import { PantallaDeAjustes, Parrafo, Tarjeta } from './piezas'
+
+const AYUDA_PANTALLA =
+  'Mientras estás en la sesión de hoy, la pantalla no se apaga sola. Gasta algo más de batería.'
 
 const AYUDA =
   'Cada vez que guardas una serie de la sesión de hoy, empieza tu tiempo de descanso y te avisa cuando se acaba.'
@@ -50,14 +54,15 @@ function Duracion({ ajustes }: { ajustes: Ajustes }) {
           Pon un descanso de 15 segundos a 30 minutos.
         </Text>
       )}
-      <Parrafo>Durante la sesión también la puedes cambiar.</Parrafo>
+      <Parrafo>En la sesión también la puedes cambiar.</Parrafo>
     </Tarjeta>
   )
 }
 
-export function AjustesDescanso() {
+export function DuranteLaSesion() {
   const ajustes = useAjustes()
   const { activo, vibrar, sonar, aviso } = ajustes.descanso
+  const { pantallaEncendida } = ajustes
   // Qué se estaba encendiendo cuando Android negó el permiso: todo el temporizador o solo el aviso.
   const [sinPermiso, setSinPermiso] = useState<'temporizador' | 'aviso' | null>(null)
 
@@ -95,7 +100,7 @@ export function AjustesDescanso() {
 
   return (
     <PantallaDeAjustes
-      titulo="Descanso entre series"
+      titulo="Durante la sesión"
       encima={
         <>
           {sinPermiso && (
@@ -132,6 +137,12 @@ export function AjustesDescanso() {
         </>
       }
     >
+      <Interruptor
+        titulo="Mantener la pantalla encendida"
+        ayuda={AYUDA_PANTALLA}
+        encendido={pantallaEncendida}
+        alCambiar={() => cambiarAjustes({ pantallaEncendida: !pantallaEncendida })}
+      />
       <Interruptor
         titulo="Temporizador de descanso"
         ayuda={AYUDA}

@@ -45,6 +45,8 @@ export type Ajustes = {
   // de un color de la paleta.
   colores: Partial<Record<number, string>>
   descanso: AjustesDelDescanso
+  // Que la pantalla no se apague sola mientras se está en la sesión de hoy.
+  pantallaEncendida: boolean
 }
 
 export const POR_DEFECTO: Ajustes = {
@@ -65,6 +67,8 @@ export const POR_DEFECTO: Ajustes = {
   colores: {},
   // Apagado hasta que se active en Ajustes.
   descanso: { activo: false, duracion: 180, vibrar: true, sonar: true, aviso: true },
+  // Apagada hasta que se active en Ajustes: gasta batería.
+  pantallaEncendida: false,
 }
 
 const CLAVE = 'training-life.ajustes'

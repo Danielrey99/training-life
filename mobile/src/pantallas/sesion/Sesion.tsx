@@ -21,6 +21,7 @@ import { FalloAlCargar } from '../../componentes/FalloAlCargar'
 import { Icono } from '../../componentes/Icono'
 import { NotaDeSesion } from '../../componentes/NotaDeSesion'
 import { Ocultos } from '../../componentes/Ocultos'
+import { PantallaEncendida } from '../../componentes/PantallaEncendida'
 import type {
   Ejercicio,
   Entrenamiento,
@@ -117,7 +118,10 @@ export function Sesion() {
   const [intercambio, setIntercambio] = useState<Intercambio | null>(null)
   const [verOcultos, setVerOcultos] = useState(false)
   const hayAbierta = editandoSerie !== null || notaAbierta
-  const { activo: conTemporizador } = useAjustes().descanso
+  const {
+    descanso: { activo: conTemporizador },
+    pantallaEncendida,
+  } = useAjustes()
   const enMarcha = useDescanso()
 
   useEffect(() => {
@@ -493,6 +497,8 @@ export function Sesion() {
 
       {/* Fuera de lo que se desplaza: se queda fija encima de las pestañas. */}
       {conBarra && <BarraDescanso descanso={enMarcha} />}
+      {/* Solo en la sesión de hoy: al apuntar un día pasado no hace falta. */}
+      {pantallaEncendida && deHoy && <PantallaEncendida />}
 
       {haCambiado && (
         <Dialogo

@@ -16,7 +16,7 @@ import { Fila, Lista, PantallaDeAjustes } from './piezas'
 export function Ajustes() {
   const c = useColores()
   const ajustes = useAjustes()
-  const { unidades, descanso, unoRM, apariencia } = resumenDeAjustes(ajustes)
+  const { unidades, sesion, unoRM, apariencia } = resumenDeAjustes(ajustes)
   const grupos: { ruta: Href; nombre: string; detalle: string }[][] = [
     [
       { ruta: '/ajustes/unidades', nombre: 'Unidades y medidas', detalle: unidades },
@@ -25,7 +25,7 @@ export function Ajustes() {
         nombre: 'Ejercicio nuevo en una rutina',
         detalle: 'Las series, repeticiones y duración con las que empieza',
       },
-      { ruta: '/ajustes/descanso', nombre: 'Descanso entre series', detalle: descanso },
+      { ruta: '/ajustes/durante-la-sesion', nombre: 'Durante la sesión', detalle: sesion },
       { ruta: '/ajustes/1rm', nombre: '1RM estimado', detalle: unoRM },
     ],
     [{ ruta: '/ajustes/apariencia', nombre: 'Apariencia', detalle: apariencia }],
