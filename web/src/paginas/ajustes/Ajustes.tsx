@@ -11,7 +11,7 @@ import { resumenDeAjustes } from './textos'
  * Los ajustes se guardan en el dispositivo y se aplican al momento, sin botón de guardar.
  */
 export function Ajustes() {
-  const { unidades, descanso, unoRM, apariencia } = resumenDeAjustes(useAjustes())
+  const { unidades, sesion, unoRM, apariencia } = resumenDeAjustes(useAjustes())
   const grupos = [
     [
       { ruta: 'unidades', nombre: 'Unidades y medidas', detalle: unidades },
@@ -20,7 +20,7 @@ export function Ajustes() {
         nombre: 'Ejercicio nuevo en una rutina',
         detalle: 'Las series, repeticiones y duración con las que empieza',
       },
-      { ruta: 'descanso', nombre: 'Descanso entre series', detalle: descanso },
+      { ruta: 'durante-la-sesion', nombre: 'Durante la sesión', detalle: sesion },
       { ruta: '1rm', nombre: '1RM estimado', detalle: unoRM },
     ],
     [{ ruta: 'apariencia', nombre: 'Apariencia', detalle: apariencia }],

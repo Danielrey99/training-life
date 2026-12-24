@@ -5,8 +5,8 @@ import { Pestanas } from './componentes/Pestanas'
 import { Proteccion } from './componentes/Proteccion'
 import { VigilanteDeDescanso } from './componentes/VigilanteDeDescanso'
 import { Ajustes } from './paginas/ajustes/Ajustes'
-import { AjustesDescanso } from './paginas/ajustes/AjustesDescanso'
 import { Apariencia } from './paginas/ajustes/Apariencia'
+import { DuranteLaSesion } from './paginas/ajustes/DuranteLaSesion'
 import { EjercicioNuevo } from './paginas/ajustes/EjercicioNuevo'
 import { TusDatos } from './paginas/ajustes/TusDatos'
 import { Unidades } from './paginas/ajustes/Unidades'
@@ -70,7 +70,7 @@ export default function App() {
             <Route path="/ajustes" element={<Ajustes />} />
             <Route path="/ajustes/unidades" element={<Unidades />} />
             <Route path="/ajustes/ejercicio-nuevo" element={<EjercicioNuevo />} />
-            <Route path="/ajustes/descanso" element={<AjustesDescanso />} />
+            <Route path="/ajustes/durante-la-sesion" element={<DuranteLaSesion />} />
             <Route path="/ajustes/1rm" element={<UnoRM />} />
             <Route path="/ajustes/apariencia" element={<Apariencia />} />
             <Route path="/ajustes/datos" element={<TusDatos />} />

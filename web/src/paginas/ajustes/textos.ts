@@ -1,10 +1,24 @@
 import type { TipoRegistro } from '../../api/tipos'
+import { puedeMantenerLaPantalla } from '../../utiles/pantalla'
 import type { Ajustes, ObjetivoNuevo } from '../../utiles/ajustes'
 import { duracionLegible, pesoLegible } from '../../utiles/numeros'
 import { aObjetivo, familiaDe } from '../programas/objetivos'
 import { objetivo } from '../programas/textos'
 
 const TEMAS = { oscuro: 'Tema oscuro', claro: 'Tema claro', sistema: 'Tema automático' }
+
+/**
+ * «Durante la sesión», en el menú: lo que está encendido («Descanso de 3 min, pantalla
+ * encendida») o «Apagado». Sin la función del navegador, la pantalla cuenta como apagada.
+ */
+function resumenDeLaSesion(ajustes: Ajustes) {
+  const partes = []
+  if (ajustes.descanso.activo)
+    partes.push(`Descanso de ${duracionLegible(ajustes.descanso.duracion)}`)
+  if (ajustes.pantallaEncendida && puedeMantenerLaPantalla)
+    partes.push(partes.length ? 'pantalla encendida' : 'Pantalla encendida')
+  return partes.length ? partes.join(', ') : 'Apagado'
+}
 
 /** Lo que dice cada fila del menú de Ajustes debajo de su nombre: lo que está puesto. */
 export function resumenDeAjustes(ajustes: Ajustes) {
@@ -15,7 +29,7 @@ export function resumenDeAjustes(ajustes: Ajustes) {
       ajustes.pesoCorporal === null
         ? `${peso} y ${distancia}`
         : `${peso}, ${distancia} y ${pesoLegible(ajustes.pesoCorporal)} ${ajustes.unidad} de peso corporal`,
-    descanso: ajustes.descanso.activo ? duracionLegible(ajustes.descanso.duracion) : 'Apagado',
+    sesion: resumenDeLaSesion(ajustes),
     unoRM: ajustes.unoRM === 'media' ? 'Media de las series' : 'Mejor serie',
     apariencia: `${TEMAS[ajustes.tema]} y colores de los días`,
   }

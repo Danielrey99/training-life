@@ -14,6 +14,7 @@ import { Dialogo } from '../../componentes/Dialogo'
 import { Icono } from '../../componentes/Icono'
 import { NotaDeSesion } from '../../componentes/NotaDeSesion'
 import { Ocultos } from '../../componentes/Ocultos'
+import { PantallaEncendida } from '../../componentes/PantallaEncendida'
 import { FalloAlCargar } from '../../componentes/Proteccion'
 import { ajustes, useAjustes } from '../../utiles/ajustes'
 import { fechaCompleta, fechaTitulo, hoy } from '../../utiles/fechas'
@@ -111,7 +112,10 @@ export function Sesion() {
   const [intercambio, setIntercambio] = useState<Intercambio | null>(null)
   const [verOcultos, setVerOcultos] = useState(false)
   const hayAbierta = editandoSerie !== null || notaAbierta
-  const { activo: conTemporizador } = useAjustes().descanso
+  const {
+    descanso: { activo: conTemporizador },
+    pantallaEncendida,
+  } = useAjustes()
   const enMarcha = useDescanso()
 
   useEffect(() => {
@@ -599,6 +603,8 @@ export function Sesion() {
       )}
 
       {conBarra && <BarraDescanso descanso={enMarcha} />}
+      {/* Solo en la sesión de hoy: al apuntar un día pasado no hace falta. */}
+      {pantallaEncendida && deHoy && <PantallaEncendida />}
     </div>
   )
 }
