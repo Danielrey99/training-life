@@ -8,7 +8,7 @@
  */
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg'
 
@@ -124,6 +124,23 @@ export function Calendario() {
       setTimeout(() => navegacion.setParams({ mes: undefined }), 300)
     }, [navegacion]),
   )
+
+  // Al volver a la app, también el mes actual (decisión del autor, 28-12-2026): Android no la
+  // cierra al salir, la deja en segundo plano, y el calendario seguía en el último mes mirado
+  // aunque hubieran pasado días. Solo desde segundo plano: bajar la cortina de avisos o un
+  // diálogo del sistema la dejan inactiva, no en segundo plano, y no cuentan como salir.
+  useEffect(() => {
+    let fuera = false
+    const suscripcion = AppState.addEventListener('change', (estado) => {
+      if (estado === 'background') fuera = true
+      if (estado === 'active' && fuera) {
+        fuera = false
+        setLeyenda(false)
+        navegacion.setParams({ mes: undefined })
+      }
+    })
+    return () => suscripcion.remove()
+  }, [navegacion])
 
   function irAlMes(meses: number) {
     router.setParams({ mes: sumarMeses(mes, meses).slice(0, 7) })
