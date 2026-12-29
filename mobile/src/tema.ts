@@ -64,6 +64,14 @@ const CLARO: Colores = {
 export const RADIO = 8
 export const RADIO_PEQUENO = 6
 
+/**
+ * Hasta dónde crece con la letra grande de Android un texto con un ancho fijo: las etiquetas
+ * de las pestañas, las tres cifras en columnas, las filas de una línea de la semana y las
+ * opciones de un selector. Al 130 % aún caben; por encima, se partían letra a letra o se
+ * quedaban en «…». El resto del texto crece sin tope.
+ */
+export const TOPE_LETRA_FIJA = 1.3
+
 export function useColores(): Colores {
   const { tema } = useAjustes()
   const sistema = useColorScheme()

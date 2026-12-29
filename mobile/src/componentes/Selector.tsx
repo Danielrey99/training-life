@@ -5,7 +5,7 @@
  */
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 
-import { RADIO, RADIO_PEQUENO, useColores } from '../tema'
+import { RADIO, RADIO_PEQUENO, TOPE_LETRA_FIJA, useColores } from '../tema'
 
 interface Props<T extends string> {
   opciones: readonly { clave: T; texto: string }[]
@@ -55,8 +55,10 @@ export function Selector<T extends string>({
           >
             <Text
               numberOfLines={1}
-              // Con la letra grande de Android, «3 meses» o «Automático» se cortaban.
-              maxFontSizeMultiplier={1.1}
+              // Con la letra grande de Android, «3 meses» o «Automático» se cortaban: encoge lo
+              // justo para caber.
+              maxFontSizeMultiplier={TOPE_LETRA_FIJA}
+              adjustsFontSizeToFit
               style={[
                 estilos.texto,
                 { fontSize: pequeno ? 13.5 : 14, color: activa ? c.acento : c.textoTenue },

@@ -8,7 +8,7 @@ import { Pressable, Text, View } from 'react-native'
 
 import { Icono } from '../../componentes/Icono'
 import type { DiaSemana } from '../../logica/tipos'
-import { useColores } from '../../tema'
+import { TOPE_LETRA_FIJA, useColores } from '../../tema'
 import { useAjustes } from '../../utiles/ajustes'
 import { colorDelDia } from '../../utiles/colores'
 import { NOMBRES_DE_LOS_DIAS, nombreDelDiaSemana } from '../../utiles/textos'
@@ -35,7 +35,11 @@ export function DiasEditables({ dias, alAbrir, alQuitar, vacias, desactivado }: 
       {DIAS.map((dia, indice) => {
         const rutina = dias[dia]
         const borde = indice > 0 && { borderTopWidth: 1, borderTopColor: c.borde }
-        const nombreDelDia = <Text style={e.diaNombre}>{nombreDelDiaSemana(dia)}</Text>
+        const nombreDelDia = (
+          <Text maxFontSizeMultiplier={TOPE_LETRA_FIJA} style={e.diaNombre}>
+            {nombreDelDiaSemana(dia)}
+          </Text>
+        )
         if (!rutina) {
           return (
             <Pressable
@@ -46,7 +50,9 @@ export function DiasEditables({ dias, alAbrir, alQuitar, vacias, desactivado }: 
               style={({ pressed }) => [e.dia, borde, pressed && { opacity: 0.7 }]}
             >
               {nombreDelDia}
-              <Text style={[e.diaRutina, e.vacia]}>Añadir rutina</Text>
+              <Text maxFontSizeMultiplier={TOPE_LETRA_FIJA} style={[e.diaRutina, e.vacia]}>
+                Añadir rutina
+              </Text>
               <Icono nombre="mas" color={c.textoTenue} pequeno />
             </Pressable>
           )
@@ -58,13 +64,25 @@ export function DiasEditables({ dias, alAbrir, alQuitar, vacias, desactivado }: 
             <View style={e.diaRutina}>
               {/* El color del día, no de la rutina (decisión del autor). */}
               <View style={[e.punto, !oculta && { backgroundColor: colorDelDia(dia, actuales) }]} />
-              <Text style={[e.nombre, oculta && { color: c.textoTenue }]} numberOfLines={1}>
+              <Text
+                maxFontSizeMultiplier={TOPE_LETRA_FIJA}
+                style={[e.nombre, oculta && { color: c.textoTenue }]}
+                numberOfLines={1}
+              >
                 {rutina.nombre}
               </Text>
-              {oculta && <Text style={e.etiquetaChica}>oculta</Text>}
+              {oculta && (
+                <Text maxFontSizeMultiplier={TOPE_LETRA_FIJA} style={e.etiquetaChica}>
+                  oculta
+                </Text>
+              )}
               {!oculta && vacias.has(rutina.id) && (
                 // Si no caben los dos, se corta este y no el nombre, que se quedaba en nada.
-                <Text style={[e.extra, { flexShrink: 1000 }]} numberOfLines={1}>
+                <Text
+                  maxFontSizeMultiplier={TOPE_LETRA_FIJA}
+                  style={[e.extra, { flexShrink: 1000 }]}
+                  numberOfLines={1}
+                >
                   Sin ejercicios
                 </Text>
               )}

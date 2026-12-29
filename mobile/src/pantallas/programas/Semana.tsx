@@ -31,7 +31,7 @@ import { TextoCentrado } from '../../componentes/TextoCentrado'
 import { esDelCampo, textoDelFallo } from '../../logica/api'
 import type { DiaSemana, Programa, Rutina, RutinaMinima } from '../../logica/tipos'
 import { api } from '../../plataforma/api'
-import { RADIO, useColores, type Colores } from '../../tema'
+import { RADIO, TOPE_LETRA_FIJA, useColores, type Colores } from '../../tema'
 import { useAjustes } from '../../utiles/ajustes'
 import { colorDelDia } from '../../utiles/colores'
 import { fechaCompleta, fechaEnFrase, hoy } from '../../utiles/fechas'
@@ -382,12 +382,18 @@ export function Semana() {
             {DIAS.map((dia, indice) => {
               const rutina = delDia[dia]
               const borde = indice > 0 && { borderTopWidth: 1, borderTopColor: c.borde }
-              const nombreDelDia = <Text style={s.diaNombre}>{nombreDelDiaSemana(dia)}</Text>
+              const nombreDelDia = (
+                <Text maxFontSizeMultiplier={TOPE_LETRA_FIJA} style={s.diaNombre}>
+                  {nombreDelDiaSemana(dia)}
+                </Text>
+              )
               if (!rutina) {
                 return (
                   <View key={dia} style={[s.dia, borde]}>
                     {nombreDelDia}
-                    <Text style={[s.diaRutina, s.descanso]}>Descanso</Text>
+                    <Text maxFontSizeMultiplier={TOPE_LETRA_FIJA} style={[s.diaRutina, s.descanso]}>
+                      Descanso
+                    </Text>
                   </View>
                 )
               }
@@ -410,13 +416,21 @@ export function Semana() {
                     <View
                       style={[s.punto, !oculta && { backgroundColor: colorDelDia(dia, actuales) }]}
                     />
-                    <Text style={[s.nombre, oculta && { color: c.textoTenue }]} numberOfLines={1}>
+                    <Text
+                      maxFontSizeMultiplier={TOPE_LETRA_FIJA}
+                      style={[s.nombre, oculta && { color: c.textoTenue }]}
+                      numberOfLines={1}
+                    >
                       {rutina.nombre}
                     </Text>
                     {oculta ? (
-                      <Text style={s.etiquetaChica}>oculta</Text>
+                      <Text maxFontSizeMultiplier={TOPE_LETRA_FIJA} style={s.etiquetaChica}>
+                        oculta
+                      </Text>
                     ) : (
-                      <Text style={s.extra}>{ejerciciosDe.get(rutina.id)}</Text>
+                      <Text maxFontSizeMultiplier={TOPE_LETRA_FIJA} style={s.extra}>
+                        {ejerciciosDe.get(rutina.id)}
+                      </Text>
                     )}
                   </View>
                   <Icono nombre="abrir" color={c.textoTenue} pequeno />

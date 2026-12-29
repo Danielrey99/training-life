@@ -19,7 +19,7 @@ import { Ocultos } from '../../componentes/Ocultos'
 import { RecuadroVacio } from '../../componentes/RecuadroVacio'
 import type { Ejercicio, GrupoMuscular } from '../../logica/tipos'
 import { api } from '../../plataforma/api'
-import { RADIO, RADIO_PEQUENO, useColores, type Colores } from '../../tema'
+import { RADIO, RADIO_PEQUENO, TOPE_LETRA_FIJA, useColores, type Colores } from '../../tema'
 import { fechaCompleta } from '../../utiles/fechas'
 import { useAlSalirDeLaPestana } from '../../utiles/pestanas'
 import { TODOS_LOS_GRUPOS } from '../programas/DesplegableDeGrupo'
@@ -169,8 +169,11 @@ export function Biblioteca() {
                   style={[e.opcion, activa && e.opcionActiva]}
                 >
                   <Text
-                    // Con la letra grande de Android, «Predefinidos» se partía en dos líneas.
-                    maxFontSizeMultiplier={1}
+                    // Con la letra grande de Android, «Predefinidos» se partía en dos líneas: encoge
+                    // lo justo para caber.
+                    maxFontSizeMultiplier={TOPE_LETRA_FIJA}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
                     style={[e.opcionTexto, activa && { color: c.acento }]}
                   >
                     {opcion.texto}

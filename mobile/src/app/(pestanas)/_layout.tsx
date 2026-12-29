@@ -5,13 +5,14 @@
  */
 import { router, Tabs, type Href } from 'expo-router'
 import { useState } from 'react'
+import { Text } from 'react-native'
 
 import { Dialogo } from '../../componentes/Dialogo'
 import { FalloAlPintar } from '../../componentes/FalloAlPintar'
 import { Icono, type NombreIcono } from '../../componentes/Icono'
 import { VigilanteDeDescanso } from '../../componentes/VigilanteDeDescanso'
 import { VigilanteDeSesion } from '../../componentes/VigilanteDeSesion'
-import { useColores } from '../../tema'
+import { TOPE_LETRA_FIJA, useColores } from '../../tema'
 import { avisarSalidaDePestana } from '../../utiles/pestanas'
 import { haySinGuardar } from '../../utiles/sinGuardar'
 
@@ -43,7 +44,6 @@ export default function Pestanas() {
           tabBarInactiveTintColor: c.textoTenue,
           // Sin altura fija: así suma la barra de gestos de Android y no queda debajo de ella.
           tabBarStyle: { backgroundColor: c.superficie, borderTopColor: c.borde },
-          tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
           sceneStyle: { backgroundColor: c.fondo },
         }}
       >
@@ -62,6 +62,17 @@ export default function Pestanas() {
             options={{
               title: nombre,
               tabBarIcon: ({ color }) => <Icono nombre={icono} color={color} />,
+              // Propia para ponerle el tope de la letra grande: la de la librería solo deja
+              // crecer o no crecer, y al 200 % se cortaban las cuatro y pisaban la barra de gestos.
+              tabBarLabel: ({ color }) => (
+                <Text
+                  maxFontSizeMultiplier={TOPE_LETRA_FIJA}
+                  numberOfLines={1}
+                  style={{ color, fontSize: 12, fontWeight: '600' }}
+                >
+                  {nombre}
+                </Text>
+              ),
             }}
           />
         ))}

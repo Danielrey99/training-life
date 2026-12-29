@@ -39,7 +39,7 @@ import {
   rutinasDeLaHoja,
   type Semana,
 } from '../../reglasDePantalla/planificar'
-import { RADIO, useColores, type Colores } from '../../tema'
+import { RADIO, TOPE_LETRA_FIJA, useColores, type Colores } from '../../tema'
 import { useAjustes } from '../../utiles/ajustes'
 import { colorDelDia, colorDeRutina, sinDia } from '../../utiles/colores'
 import { diaDeLaSemana, diaYMesConAnio, fechaLarga, sumarDias } from '../../utiles/fechas'
@@ -313,7 +313,12 @@ function FilaDelDia({ dia, hoy, primera, ejercicios, alTocar }: PropsFila) {
       onPress={alTocar}
       style={[e.dia, !primera && { borderTopWidth: 1, borderTopColor: c.borde }]}
     >
-      <Text style={[e.fecha, dia.fecha === hoy && e.fechaDeHoy]}>{etiquetaDelDia(dia.fecha)}</Text>
+      <Text
+        maxFontSizeMultiplier={TOPE_LETRA_FIJA}
+        style={[e.fecha, dia.fecha === hoy && e.fechaDeHoy]}
+      >
+        {etiquetaDelDia(dia.fecha)}
+      </Text>
       {rutina ? (
         <>
           {/* El color del día, también para una rutina de fuera del programa (decisión del
@@ -322,22 +327,32 @@ function FilaDelDia({ dia, hoy, primera, ejercicios, alTocar }: PropsFila) {
             style={[e.punto, { backgroundColor: colorDelDia(diaDeLaSemana(dia.fecha), actuales) }]}
           />
           {/* Una fila por día, de una sola línea: un nombre que no cabe se corta con «…». */}
-          <Text style={e.nombre} numberOfLines={1}>
+          <Text maxFontSizeMultiplier={TOPE_LETRA_FIJA} style={e.nombre} numberOfLines={1}>
             {rutina.nombre}
           </Text>
-          {!hecho && <Text style={e.detalle}>{ejercicios(rutina.id)}</Text>}
+          {!hecho && (
+            <Text maxFontSizeMultiplier={TOPE_LETRA_FIJA} style={e.detalle}>
+              {ejercicios(rutina.id)}
+            </Text>
+          )}
         </>
       ) : oculta ? (
         <>
           <View style={[e.punto, { backgroundColor: sinDia(actuales) }]} />
-          <Text style={[e.nombre, { color: c.textoTenue }]} numberOfLines={1}>
+          <Text
+            maxFontSizeMultiplier={TOPE_LETRA_FIJA}
+            style={[e.nombre, { color: c.textoTenue }]}
+            numberOfLines={1}
+          >
             {oculta.nombre}
           </Text>
         </>
       ) : (
         <>
           <View style={e.espacio} />
-          <Text style={e.descanso}>Descanso</Text>
+          <Text maxFontSizeMultiplier={TOPE_LETRA_FIJA} style={e.descanso}>
+            Descanso
+          </Text>
         </>
       )}
       <View style={e.relleno} />
@@ -347,7 +362,11 @@ function FilaDelDia({ dia, hoy, primera, ejercicios, alTocar }: PropsFila) {
           <Icono nombre="hecho" color={c.acento} pequeno />
         </View>
       )}
-      {oculta && <Text style={e.etiqueta}>oculta</Text>}
+      {oculta && (
+        <Text maxFontSizeMultiplier={TOPE_LETRA_FIJA} style={e.etiqueta}>
+          oculta
+        </Text>
+      )}
       {dia.origen === 'excepcion' && (
         <View accessible accessibilityLabel="Cambiado por ti">
           <Icono nombre="editar" color={c.textoTenue} pequeno />

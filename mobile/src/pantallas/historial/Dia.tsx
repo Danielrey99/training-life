@@ -25,7 +25,7 @@ import { api, esDelCampo, textoDelFallo } from '../../plataforma/api'
 import { devolverSerie, tituloDeSerieBorrada } from '../../reglasDePantalla/deshacer'
 import { juntarSeries } from '../../reglasDePantalla/dia'
 import { mejora, volumenDe } from '../../reglasDePantalla/mejora'
-import { RADIO, RADIO_PEQUENO, useColores, type Colores } from '../../tema'
+import { RADIO, RADIO_PEQUENO, TOPE_LETRA_FIJA, useColores, type Colores } from '../../tema'
 import { fechaCompleta, fechaEnFrase, fechaLarga, hoy, sumarDias } from '../../utiles/fechas'
 import { useSinGuardar } from '../../utiles/sinGuardar'
 import { kilos, kilosCorporales, serieLarga } from '../../utiles/medidas'
@@ -545,35 +545,49 @@ export function Dia() {
 
         <View style={e.cifras}>
           <View style={e.cifra}>
-            <Text style={[e.cifraValor, { color: c.acento }]}>
+            <Text
+              style={[e.cifraValor, { color: c.acento }]}
+              maxFontSizeMultiplier={TOPE_LETRA_FIJA}
+            >
               {series.length}
               {objetivo > 0 && <Text style={e.cifraPequena}> / {objetivo}</Text>}
             </Text>
-            <Text style={e.cifraTexto}>series</Text>
+            <Text style={e.cifraTexto} maxFontSizeMultiplier={TOPE_LETRA_FIJA}>
+              series
+            </Text>
           </View>
           {/* Siempre tres cifras (decisión del autor): un día sin ejercicios de peso y
               repeticiones tiene volumen 0, sin comparación. */}
           <View style={e.cifra}>
-            {/* Con la letra grande de Android, la unidad bajaba a otra línea. */}
             <Text
               // Con cinco cifras («10.110 kg») no cabe en un teléfono estrecho.
               style={[e.cifraValor, volumen >= 9999.5 && { fontSize: 20 }]}
-              maxFontSizeMultiplier={1}
+              maxFontSizeMultiplier={TOPE_LETRA_FIJA}
+              // Con la letra grande, la unidad bajaba a otra línea: encoge lo justo para caber.
+              numberOfLines={1}
+              adjustsFontSizeToFit
             >
               {conMiles(volumen)}
               <Text style={e.cifraPequena}> {unidad()}</Text>
             </Text>
-            <Text style={e.cifraTexto}>volumen</Text>
+            <Text style={e.cifraTexto} maxFontSizeMultiplier={TOPE_LETRA_FIJA}>
+              volumen
+            </Text>
             {hayVolumen && cambioVolumen !== null && (
-              <Text style={[e.cifraTexto, e.cifraCambio, cambioVolumen > 0 && { color: c.acento }]}>
+              <Text
+                style={[e.cifraTexto, e.cifraCambio, cambioVolumen > 0 && { color: c.acento }]}
+                maxFontSizeMultiplier={TOPE_LETRA_FIJA}
+              >
                 {cambioVolumen > 0 ? '↑ +' : cambioVolumen < 0 ? '↓ −' : ''}
                 {cambioVolumen === 0 ? 'igual' : `${conMiles(cambioVolumen)} ${unidad()}`}
               </Text>
             )}
           </View>
           <View style={e.cifra}>
-            <Text style={e.cifraValor}>{mejorados}</Text>
-            <Text style={e.cifraTexto}>
+            <Text style={e.cifraValor} maxFontSizeMultiplier={TOPE_LETRA_FIJA}>
+              {mejorados}
+            </Text>
+            <Text style={e.cifraTexto} maxFontSizeMultiplier={TOPE_LETRA_FIJA}>
               {mejorados === 1 ? 'ejercicio mejorado' : 'ejercicios mejorados'}
             </Text>
           </View>

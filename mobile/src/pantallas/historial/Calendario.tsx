@@ -18,7 +18,7 @@ import { Icono } from '../../componentes/Icono'
 import { MesConMarcas } from '../../componentes/MesConMarcas'
 import type { DiaSemana, DiaSeguimiento, Programa } from '../../logica/tipos'
 import { api } from '../../plataforma/api'
-import { RADIO, useColores, type Colores } from '../../tema'
+import { RADIO, TOPE_LETRA_FIJA, useColores, type Colores } from '../../tema'
 import { useAjustes } from '../../utiles/ajustes'
 import { colorDelDia } from '../../utiles/colores'
 import {
@@ -216,22 +216,38 @@ export function Calendario() {
           <>
             <View style={e.cifras}>
               <View style={e.cifra}>
-                <Text style={[e.cifraValor, { color: c.acento }]}>
+                <Text
+                  style={[e.cifraValor, { color: c.acento }]}
+                  maxFontSizeMultiplier={TOPE_LETRA_FIJA}
+                >
                   {resumen.entrenados}
                   <Text style={e.cifraPequena}> / {resumen.planificados}</Text>
                 </Text>
-                {/* Con la letra grande de Android se partía en «entrenado / s». */}
-                <Text style={e.cifraTexto} maxFontSizeMultiplier={1.2}>
+                {/* Con la letra grande se partía en «entrenado / s»: encoge lo justo para caber. */}
+                <Text
+                  style={e.cifraTexto}
+                  maxFontSizeMultiplier={TOPE_LETRA_FIJA}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
                   entrenados
                 </Text>
               </View>
               <View style={e.cifra}>
-                <Text style={e.cifraValor}>{resumen.movidos}</Text>
-                <Text style={e.cifraTexto}>{resumen.movidos === 1 ? 'movido' : 'movidos'}</Text>
+                <Text style={e.cifraValor} maxFontSizeMultiplier={TOPE_LETRA_FIJA}>
+                  {resumen.movidos}
+                </Text>
+                <Text style={e.cifraTexto} maxFontSizeMultiplier={TOPE_LETRA_FIJA}>
+                  {resumen.movidos === 1 ? 'movido' : 'movidos'}
+                </Text>
               </View>
               <View style={e.cifra}>
-                <Text style={e.cifraValor}>{resumen.noHechos}</Text>
-                <Text style={e.cifraTexto}>no hecho{resumen.noHechos === 1 ? '' : 's'}</Text>
+                <Text style={e.cifraValor} maxFontSizeMultiplier={TOPE_LETRA_FIJA}>
+                  {resumen.noHechos}
+                </Text>
+                <Text style={e.cifraTexto} maxFontSizeMultiplier={TOPE_LETRA_FIJA}>
+                  no hecho{resumen.noHechos === 1 ? '' : 's'}
+                </Text>
               </View>
             </View>
             <TextoCentrado style={e.cifrasPie}>
