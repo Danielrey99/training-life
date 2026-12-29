@@ -20,6 +20,7 @@ import { compartirArchivo, elegirArchivo, guardarEnDescargas } from '../../plata
 import { useColores } from '../../tema'
 import { diaDe, fechaCompleta, hoy } from '../../utiles/fechas'
 import { pararDescanso } from '../../utiles/temporizador'
+import { quitarAvisoDeSesion } from '../../plataforma/avisoDeSesion'
 import { enumerar } from '../../utiles/textos'
 import { tirarTodosLosBorradores } from '../programas/borradores'
 import { PantallaDeAjustes, Parrafo, Tarjeta } from './piezas'
@@ -186,6 +187,8 @@ export function TusDatos() {
                 tirarTodosLosBorradores()
                 // Y el descanso en curso era de una sesión de antes.
                 pararDescanso()
+                // La sesión del aviso ya no existe.
+                void quitarAvisoDeSesion()
                 setPorBorrar(false)
                 setHecho('Se han borrado todos tus datos. Puedes empezar de cero.')
               }}
@@ -213,6 +216,8 @@ export function TusDatos() {
                 tirarTodosLosBorradores()
                 // Y el descanso en curso era de una sesión de antes.
                 pararDescanso()
+                // La sesión del aviso ya no existe.
+                void quitarAvisoDeSesion()
                 setPendiente(null)
                 setHecho(
                   describir(cargado) === 'nada'

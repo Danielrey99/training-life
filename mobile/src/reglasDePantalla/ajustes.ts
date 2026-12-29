@@ -73,6 +73,8 @@ function resumenDeLaSesion(ajustes: Ajustes) {
     partes.push(partes.length ? 'pantalla encendida' : 'Pantalla encendida')
   if (ajustes.vibrarAlGuardar)
     partes.push(partes.length ? 'vibrar al guardar' : 'Vibrar al guardar')
+  if (ajustes.avisoDeSesion)
+    partes.push(partes.length ? 'aviso de la sesión' : 'Aviso de la sesión')
   return partes.length ? partes.join(', ') : 'Apagado'
 }
 

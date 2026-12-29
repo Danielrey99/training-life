@@ -10,6 +10,7 @@ import { AndroidImportance } from 'expo-notifications'
 import { Vibration } from 'react-native'
 
 import type { AvisoDelDescanso } from '../reglasDePantalla/avisoDelDescanso'
+import { ID_AVISO_DE_SESION } from './avisoDeSesion'
 
 /** El id del aviso programado: hay uno como mucho, y uno nuevo sustituye al anterior. */
 const ID = 'descanso'
@@ -18,15 +19,17 @@ const VIBRACION = [0, 400, 200, 400, 200, 400]
 
 /**
  * Con la app abierta, el aviso programado no sale: ya avisa la app (vibra, suena y el tiempo
- * se pone verde). Sin esto llegarían dos avisos a la vez.
+ * se pone verde). Sin esto llegarían dos avisos a la vez. El de la sesión en curso sí va a la
+ * cortina, pero sin asomar por arriba ni sonar: está para cuando se sale de la app.
  */
 Notifications.setNotificationHandler({
   handleNotification: async (aviso) => {
     const delDescanso = aviso.request.identifier === ID
+    const deLaSesion = aviso.request.identifier === ID_AVISO_DE_SESION
     return {
-      shouldShowBanner: !delDescanso,
+      shouldShowBanner: !delDescanso && !deLaSesion,
       shouldShowList: !delDescanso,
-      shouldPlaySound: !delDescanso,
+      shouldPlaySound: !delDescanso && !deLaSesion,
       shouldSetBadge: false,
     }
   },

@@ -1,8 +1,9 @@
 /**
- * Ajustes, «Durante la sesión»: la pantalla encendida, vibrar al guardar una serie y el
- * temporizador de descanso. Puerto de `web/src/paginas/ajustes/DuranteLaSesion.tsx`, con el
- * aviso con la pantalla apagada y el permiso de Android; vibrar al guardar solo está aquí. Los
- * dos primeros van arriba porque no se despliegan. Con el temporizador
+ * Ajustes, «Durante la sesión»: la pantalla encendida, vibrar al guardar una serie, el aviso de
+ * la sesión en curso y el temporizador de descanso. Puerto de
+ * `web/src/paginas/ajustes/DuranteLaSesion.tsx`, con el aviso con la pantalla apagada y el
+ * permiso de Android; vibrar al guardar y el aviso de la sesión solo están aquí. Los tres
+ * primeros van arriba porque no se despliegan. Con el temporizador
  * apagado (lo de por defecto), solo su interruptor: no aparece en ningún otro sitio
  * (decisión del autor).
  */
@@ -12,6 +13,7 @@ import { Linking, StyleSheet, Text } from 'react-native'
 import { CampoDeDuracion } from '../../componentes/CampoDeDuracion'
 import { Dialogo } from '../../componentes/Dialogo'
 import { Interruptor } from '../../componentes/Interruptor'
+import { prepararCanalDeSesion, quitarAvisoDeSesion } from '../../plataforma/avisoDeSesion'
 import { pedirPermisoDeAvisos } from '../../plataforma/descanso'
 import { duracionDelDescansoValida } from '../../reglasDePantalla/descanso'
 import { useColores } from '../../tema'
@@ -29,6 +31,9 @@ const AYUDA_PANTALLA =
 
 const AYUDA_VIBRAR =
   'Al pulsar «Guardar serie», el teléfono vibra un momento. Así sabes que se ha guardado sin mirar la pantalla.'
+
+const AYUDA_AVISO_SESION =
+  'Mientras dura la sesión de hoy, un aviso fijo arriba del todo, en la cortina del teléfono, te dice cuántas series llevas. Tócalo para volver a la sesión.'
 
 const AYUDA =
   'Cada vez que guardas una serie de la sesión de hoy, empieza tu tiempo de descanso y te avisa cuando se acaba.'
@@ -66,9 +71,11 @@ function Duracion({ ajustes }: { ajustes: Ajustes }) {
 export function DuranteLaSesion() {
   const ajustes = useAjustes()
   const { activo, vibrar, sonar, aviso } = ajustes.descanso
-  const { pantallaEncendida, vibrarAlGuardar } = ajustes
+  const { pantallaEncendida, vibrarAlGuardar, avisoDeSesion } = ajustes
   // Qué se estaba encendiendo cuando Android negó el permiso: todo el temporizador o solo el aviso.
   const [sinPermiso, setSinPermiso] = useState<'temporizador' | 'aviso' | null>(null)
+  // El aviso de la sesión en curso, sin permiso: sin él no hay nada que enseñar.
+  const [sesionSinPermiso, setSesionSinPermiso] = useState(false)
 
   // Mientras Android pregunta por el permiso: un segundo toque no vuelve a preguntar.
   const pidiendo = useRef(false)
@@ -102,11 +109,38 @@ export function DuranteLaSesion() {
     else setSinPermiso('aviso')
   }
 
+  async function encenderAvisoDeSesion() {
+    // El canal, antes de pedir el permiso, como pide Android 13.
+    try {
+      await prepararCanalDeSesion()
+    } catch {
+      // Sin canal, el aviso no saldrá; el permiso se pide igual.
+    }
+    const dado = await permiso()
+    if (dado === null) return
+    if (dado) cambiarAjustes({ avisoDeSesion: true })
+    else setSesionSinPermiso(true)
+  }
+
   return (
     <PantallaDeAjustes
       titulo="Durante la sesión"
       encima={
         <>
+          {sesionSinPermiso && (
+            // Al contrario que el temporizador, no se puede usar sin el permiso: se queda apagado.
+            <Dialogo
+              titulo="¿Abrir los ajustes del teléfono?"
+              cuerpo="Android no deja a Training Life mandarte avisos, así que no puede enseñar el de la sesión en curso. Permítelos en los ajustes del teléfono y después vuelve aquí y enciéndelo otra vez."
+              confirmar="Abrir los ajustes del teléfono"
+              apilados
+              alConfirmar={async () => {
+                setSesionSinPermiso(false)
+                await Linking.openSettings()
+              }}
+              alCancelar={() => setSesionSinPermiso(false)}
+            />
+          )}
           {sinPermiso && (
             // Sin permiso, el temporizador puede funcionar igual, solo que sin el aviso con la
             // pantalla apagada (decisión del autor).
@@ -152,6 +186,16 @@ export function DuranteLaSesion() {
         ayuda={AYUDA_VIBRAR}
         encendido={vibrarAlGuardar}
         alCambiar={() => cambiarAjustes({ vibrarAlGuardar: !vibrarAlGuardar })}
+      />
+      <Interruptor
+        titulo="Aviso de la sesión en curso"
+        ayuda={AYUDA_AVISO_SESION}
+        encendido={avisoDeSesion}
+        alCambiar={() => {
+          if (!avisoDeSesion) return void encenderAvisoDeSesion()
+          cambiarAjustes({ avisoDeSesion: false })
+          void quitarAvisoDeSesion()
+        }}
       />
       <Interruptor
         titulo="Temporizador de descanso"

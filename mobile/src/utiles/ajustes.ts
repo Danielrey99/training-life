@@ -49,6 +49,8 @@ export type Ajustes = {
   pantallaEncendida: boolean
   // Un golpecito de vibración al guardar una serie nueva en la sesión.
   vibrarAlGuardar: boolean
+  // El aviso fijo de Android mientras dura la sesión de hoy.
+  avisoDeSesion: boolean
 }
 
 export const POR_DEFECTO: Ajustes = {
@@ -73,6 +75,8 @@ export const POR_DEFECTO: Ajustes = {
   pantallaEncendida: false,
   // Apagada hasta que se active en Ajustes (decisión del autor).
   vibrarAlGuardar: false,
+  // Apagado hasta que se active en Ajustes, que es donde se pide el permiso (decisión del autor).
+  avisoDeSesion: false,
 }
 
 const CLAVE = 'training-life.ajustes'

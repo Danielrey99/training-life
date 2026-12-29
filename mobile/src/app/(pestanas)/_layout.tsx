@@ -10,6 +10,7 @@ import { Dialogo } from '../../componentes/Dialogo'
 import { FalloAlPintar } from '../../componentes/FalloAlPintar'
 import { Icono, type NombreIcono } from '../../componentes/Icono'
 import { VigilanteDeDescanso } from '../../componentes/VigilanteDeDescanso'
+import { VigilanteDeSesion } from '../../componentes/VigilanteDeSesion'
 import { useColores } from '../../tema'
 import { avisarSalidaDePestana } from '../../utiles/pestanas'
 import { haySinGuardar } from '../../utiles/sinGuardar'
@@ -32,6 +33,8 @@ export default function Pestanas() {
     <>
       {/* Avisa del fin del descanso en cualquier pantalla. */}
       <VigilanteDeDescanso />
+      {/* Tocar el aviso de la sesión en curso la abre; el que ya no vale, se quita. */}
+      <VigilanteDeSesion />
       <Tabs
         screenOptions={{
           headerShown: false,

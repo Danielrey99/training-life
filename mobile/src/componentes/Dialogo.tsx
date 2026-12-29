@@ -39,6 +39,11 @@ type Props = {
        * pantalla, porque el botón no tiene texto.
        */
       junto?: { icono: NombreIcono; etiqueta: string; alPulsar: () => Promise<void> }
+      /**
+       * Los dos botones uno encima del otro, el de confirmar arriba: cuando su texto es largo y
+       * en fila se partiría («Abrir los ajustes del teléfono»).
+       */
+      apilados?: boolean
       soloAviso?: undefined
     }
   | {
@@ -50,6 +55,7 @@ type Props = {
       alConfirmar?: undefined
       otra?: undefined
       junto?: undefined
+      apilados?: undefined
     }
 )
 
@@ -63,6 +69,7 @@ export function Dialogo({
   alConfirmar = async () => {},
   otra,
   junto,
+  apilados = false,
   alCancelar,
   soloAviso,
 }: Props) {
@@ -158,6 +165,16 @@ export function Dialogo({
                   texto={otra.texto}
                   alPulsar={() => void aceptar(otra.alElegir)}
                   variante={otra.peligro ? 'peligro' : 'normal'}
+                  desactivado={enCurso}
+                />
+                <Boton texto={cancelar} alPulsar={alCancelar} desactivado={enCurso} />
+              </View>
+            ) : apilados ? (
+              <View style={estilos.apilados}>
+                <Boton
+                  texto={confirmar}
+                  alPulsar={() => void aceptar(alConfirmar)}
+                  variante={peligro ? 'peligroRelleno' : 'principal'}
                   desactivado={enCurso}
                 />
                 <Boton texto={cancelar} alPulsar={alCancelar} desactivado={enCurso} />

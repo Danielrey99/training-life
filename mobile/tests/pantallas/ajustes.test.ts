@@ -216,6 +216,39 @@ describe('resumenDeAjustes', () => {
     )
   })
 
+  test('solo_con_el_aviso_de_la_sesion_lo_dice_con_mayuscula', () => {
+    expect(resumenDeAjustes({ ...POR_DEFECTO, avisoDeSesion: true }).sesion).toBe(
+      'Aviso de la sesión',
+    )
+  })
+
+  test.each([
+    [
+      'el_descanso',
+      { descanso: { ...POR_DEFECTO.descanso, activo: true, duracion: 180 } },
+      'Descanso de 3 min',
+    ],
+    ['la_pantalla_encendida', { pantallaEncendida: true }, 'Pantalla encendida'],
+  ])('detras_de_%s_el_aviso_de_la_sesion_va_al_final_en_minuscula', (_caso, cambios, delante) => {
+    expect(resumenDeAjustes({ ...POR_DEFECTO, ...cambios, avisoDeSesion: true }).sesion).toBe(
+      `${delante}, aviso de la sesión`,
+    )
+  })
+
+  test('con_todo_encendido_el_aviso_de_la_sesion_es_lo_ultimo', () => {
+    const descanso = { ...POR_DEFECTO.descanso, activo: true, duracion: 180 }
+    const todo = {
+      ...POR_DEFECTO,
+      descanso,
+      pantallaEncendida: true,
+      vibrarAlGuardar: true,
+      avisoDeSesion: true,
+    }
+    expect(resumenDeAjustes(todo).sesion).toBe(
+      'Descanso de 3 min, pantalla encendida, vibrar al guardar, aviso de la sesión',
+    )
+  })
+
   test('sin_temporizador_ni_pantalla_encendida_dice_apagado_aunque_tenga_duracion', () => {
     const descanso = { ...POR_DEFECTO.descanso, activo: false, duracion: 90 }
     expect(resumenDeAjustes({ ...POR_DEFECTO, descanso, pantallaEncendida: false }).sesion).toBe(

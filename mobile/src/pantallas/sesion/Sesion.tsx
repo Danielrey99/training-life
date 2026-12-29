@@ -45,6 +45,9 @@ import {
   ejercicioInicial,
 } from '../../reglasDePantalla/sesion'
 import { seriesALaVista, tituloDeSerieBorrada } from '../../reglasDePantalla/deshacer'
+import { quitarAvisoDeSesion } from '../../plataforma/avisoDeSesion'
+import { avisoDeLaSesion } from '../../reglasDePantalla/avisoDeSesion'
+import { AvisoFijo } from './AvisoFijo'
 import { BarraDescanso } from './BarraDescanso'
 import { BloqueDeHueco, type SerieAGuardar } from './BloqueDeHueco'
 import { useBorradoAplazado } from './borradoAplazado'
@@ -144,6 +147,7 @@ export function Sesion() {
   const {
     descanso: { activo: conTemporizador },
     pantallaEncendida,
+    avisoDeSesion: conAvisoFijo,
   } = useAjustes()
   const enMarcha = useDescanso()
 
@@ -269,6 +273,11 @@ export function Sesion() {
   )
   const textoDeSeries = cuentaDeSeries(series.length, objetivo)
   const textoDeEjercicios = cuentaDeEjercicios(hechos, visibles.length)
+  // El siguiente ejercicio del aviso fijo: el primero sin terminar, como el que se abre al
+  // entrar en la sesión.
+  const siguiente = visibles.find(
+    (hueco) => deHueco(hueco).length < seriesObjetivoDe(hueco, elegidos[hueco.id]?.id),
+  )
 
   // La pantalla de la que cuelga, para la flecha y para cancelar. Una sesión de un día pasado
   // se apunta desde el calendario: la flecha va a su día (o al mes, si aún no tiene series y
@@ -294,9 +303,13 @@ export function Sesion() {
   const deHoy = activa.en_curso && activa.fecha === hoy()
   const conBarra = conTemporizador && deHoy && enMarcha?.sesionId === activa.id
 
-  /** Quita el descanso si es de esta sesión: al terminarla, cancelarla o borrarla. */
+  /**
+   * Quita el descanso si es de esta sesión, y su aviso fijo: al terminarla, cancelarla o
+   * borrarla.
+   */
   function pararElDescanso() {
     if (descanso()?.sesionId === activa.id) pararDescanso()
+    void quitarAvisoDeSesion()
   }
 
   async function guardar(huecoId: number, datos: SerieAGuardar, serieId?: number) {
@@ -559,6 +572,21 @@ export function Sesion() {
       {conBarra && <BarraDescanso descanso={enMarcha} />}
       {/* Solo en la sesión de hoy: al apuntar un día pasado no hace falta. */}
       {pantallaEncendida && deHoy && <PantallaEncendida />}
+      {/* El aviso fijo de Android, solo en la sesión de hoy y mientras no se termine. */}
+      {conAvisoFijo && deHoy && activa.terminada_en === null && (
+        <AvisoFijo
+          aviso={avisoDeLaSesion(
+            activa.id,
+            activa.fecha,
+            rutina.nombre,
+            textoDeSeries,
+            textoDeEjercicios,
+            siguiente
+              ? (elegidos[siguiente.id]?.nombre ?? siguiente.ejercicio_principal.nombre)
+              : null,
+          )}
+        />
+      )}
 
       {haCambiado && (
         <Dialogo
