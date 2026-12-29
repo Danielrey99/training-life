@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
+import { AvisoDeshacer } from '../../componentes/AvisoDeshacer'
 import { Boton } from '../../componentes/Boton'
 import { Desplazable } from '../../componentes/Desplazable'
 import { Dialogo } from '../../componentes/Dialogo'
@@ -21,6 +22,7 @@ import { Icono } from '../../componentes/Icono'
 import { NotaDeSesion } from '../../componentes/NotaDeSesion'
 import type { Ejercicio, Entrenamiento, Rutina, Serie, SesionHistorial } from '../../logica/tipos'
 import { api, esDelCampo, textoDelFallo } from '../../plataforma/api'
+import { devolverSerie, tituloDeSerieBorrada } from '../../reglasDePantalla/deshacer'
 import { juntarSeries } from '../../reglasDePantalla/dia'
 import { mejora, volumenDe } from '../../reglasDePantalla/mejora'
 import { RADIO, RADIO_PEQUENO, useColores, type Colores } from '../../tema'
@@ -120,7 +122,14 @@ export function Dia() {
   const [conocidas, setConocidas] = useState<number[]>([])
   const [haCambiado, setHaCambiado] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
-  const [aBorrar, setABorrar] = useState<{ serie: Serie; numero: number } | null>(null)
+  // La última serie quitada del borrador con la ✕, que no pregunta: su aviso ofrece
+  // *Deshacer* unos segundos y la devuelve a su sitio (`indice`, en `seriesNuevas`).
+  const [quitada, setQuitada] = useState<{
+    serie: Serie
+    numero: number
+    indice: number
+    clave: number
+  } | null>(null)
   // Elegir otro ejercicio en un hueco que ya tiene series: se pregunta, porque cambiar quita
   // las series que había (al guardar).
   const [aCambiar, setACambiar] = useState<{ bloque: Bloque; ejercicio: Ejercicio } | null>(null)
@@ -286,6 +295,7 @@ export function Dia() {
     setFalloFecha(null)
     setFalloGuardar(null)
     setAbierta(null)
+    setQuitada(null)
     setEditando(true)
   }
 
@@ -364,6 +374,20 @@ export function Dia() {
       // Con `desde`: abierto desde Entrenar, la flecha tiene que seguir volviendo allí.
       router.replace({ pathname: '/historial/[fecha]', params: { fecha: fechaFinal, desde } })
     } else recargar()
+  }
+
+  /**
+   * La ✕ de una serie: sale del borrador sin preguntar, como en la sesión. Aquí no se borra
+   * nada hasta *Guardar*, así que *Deshacer* solo la devuelve a la lista.
+   */
+  function quitarSerie(serie: Serie, numero: number) {
+    setQuitada({
+      serie,
+      numero,
+      indice: seriesNuevas.findIndex((otra) => otra.id === serie.id),
+      clave: Date.now(),
+    })
+    setSeriesNuevas((previas) => previas.filter((otra) => otra.id !== serie.id))
   }
 
   function cambiarSerie(serie: Serie, datos: DatosDeSerie) {
@@ -568,7 +592,7 @@ export function Dia() {
               abierta={abierta}
               alAbrir={setAbierta}
               alCerrar={() => setAbierta(null)}
-              alBorrarSerie={(serie, numeroSerie) => setABorrar({ serie, numero: numeroSerie })}
+              alBorrarSerie={(serie, numeroSerie) => quitarSerie(serie, numeroSerie)}
               alElegir={(ejercicio) => elegirEjercicio(bloque, ejercicio)}
               alPedirCambiar={(ejercicio) => setACambiar({ bloque, ejercicio })}
               alCambiarSerie={cambiarSerie}
@@ -644,6 +668,21 @@ export function Dia() {
         )}
       </Desplazable>
 
+      {/* Fijo al pie, fuera de lo que se desplaza, como en la sesión. Solo mientras se edita:
+          al guardar o cancelar ya no hay nada que deshacer. */}
+      {editando && quitada && (
+        <AvisoDeshacer
+          titulo={tituloDeSerieBorrada(quitada.numero)}
+          detalle={carga(quitada.serie)}
+          clave={quitada.clave}
+          alDeshacer={() => {
+            setSeriesNuevas((previas) => devolverSerie(previas, quitada.serie, quitada.indice))
+            setQuitada(null)
+          }}
+          alAcabar={() => setQuitada(null)}
+        />
+      )}
+
       {eligiendoFecha && (
         <HojaDeFecha
           fecha={fechaNueva}
@@ -678,20 +717,6 @@ export function Dia() {
             volverDelDia(fecha, desde)
           }}
           alCancelar={() => setDescartando(false)}
-        />
-      )}
-
-      {aBorrar && (
-        <Dialogo
-          titulo={`¿Borrar la serie ${aBorrar.numero}?`}
-          cuerpo={carga(aBorrar.serie)}
-          confirmar="Borrar"
-          peligro
-          alConfirmar={async () => {
-            setSeriesNuevas((previas) => previas.filter((otra) => otra.id !== aBorrar.serie.id))
-            setABorrar(null)
-          }}
-          alCancelar={() => setABorrar(null)}
         />
       )}
 
