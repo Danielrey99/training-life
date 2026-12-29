@@ -252,3 +252,38 @@ p.en-parrafo.estrecho {
   margin-left: auto;
   margin-right: auto;
 }
+
+/* --- Lo fijo al pie de una pantalla -------------------------------------
+   El aviso de una serie borrada y la barra del descanso, apilados encima de las pestañas. En
+   el PC, abajo del todo y del ancho del contenido, con las esquinas de arriba redondeadas. */
+
+.pie-fijo {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--alto-pestanas) + env(safe-area-inset-bottom));
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (min-width: 900px) {
+  .pie-fijo {
+    bottom: 0;
+    /* Por dentro del relleno de `.contenido` (1.5rem a cada lado), como las tarjetas. */
+    left: calc(
+      var(--ancho-lateral) + max(0px, (100vw - var(--ancho-lateral) - 720px) / 2) + 1.5rem
+    );
+    right: auto;
+    width: min(672px, calc(100vw - var(--ancho-lateral) - 3rem));
+    border: 1px solid var(--borde);
+    border-bottom: none;
+    border-radius: var(--radio) var(--radio) 0 0;
+  }
+
+  /* El borde de arriba ya lo pone `.pie-fijo`: la línea de lo primero va sobre él. */
+  .pie-fijo > :first-child {
+    border-top: none;
+    border-radius: var(--radio) var(--radio) 0 0;
+  }
+}

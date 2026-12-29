@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import { Icono } from '../../componentes/Icono'
 import {
@@ -69,7 +70,13 @@ export function BarraDescanso({ descanso }: { descanso: Descanso }) {
           <Icono nombre="quitar" pequeno />
         </button>
       </div>
-      {hojaAbierta && <HojaDescanso descanso={descanso} alCerrar={() => setHojaAbierta(false)} />}
+      {/* Al `body`: la barra va dentro de `.pie-fijo`, que tiene su propia capa, y la hoja
+          quedaría por debajo de las pestañas. */}
+      {hojaAbierta &&
+        createPortal(
+          <HojaDescanso descanso={descanso} alCerrar={() => setHojaAbierta(false)} />,
+          document.body,
+        )}
     </>
   )
 }

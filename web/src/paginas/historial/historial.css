@@ -383,6 +383,11 @@
   gap: 10px;
 }
 
+/* Con el aviso de una serie quitada, sitio debajo para que no tape el pie. */
+.dia.con-aviso {
+  padding-bottom: 72px;
+}
+
 /* Editando una serie, el formulario va dentro de la lista: 12 px hasta la serie siguiente, o sus
    botones casi tocaban la raya de esa serie (decisión del autor). */
 .dia li > .formulario-serie {

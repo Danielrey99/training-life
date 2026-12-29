@@ -10,10 +10,12 @@ import type {
   SesionHistorial,
   TipoRegistro,
 } from '../../api/tipos'
+import { AvisoDeshacer } from '../../componentes/AvisoDeshacer'
 import { Dialogo } from '../../componentes/Dialogo'
 import { NotaDeSesion } from '../../componentes/NotaDeSesion'
 import { Icono } from '../../componentes/Icono'
 import { FalloAlCargar } from '../../componentes/Proteccion'
+import { devolverSerie, tituloDeSerieBorrada } from '../../utiles/deshacer'
 import { fechaCompleta, fechaEnFrase, fechaLarga, hoy, sumarDias } from '../../utiles/fechas'
 import { useSinGuardar } from '../../utiles/sinGuardar'
 import { juntarSeries } from './juntarSeries'
@@ -351,7 +353,14 @@ export function Dia() {
   const [conocidas, setConocidas] = useState<number[]>([])
   const [haCambiado, setHaCambiado] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
-  const [aBorrar, setABorrar] = useState<{ serie: Serie; numero: number } | null>(null)
+  // La última serie quitada del borrador con la ✕, que no pregunta: su aviso ofrece
+  // *Deshacer* unos segundos y la devuelve a su sitio (`indice`, en `seriesNuevas`).
+  const [quitada, setQuitada] = useState<{
+    serie: Serie
+    numero: number
+    indice: number
+    clave: number
+  } | null>(null)
   // Elegir otro ejercicio en un hueco que ya tiene series: se pregunta, porque en cada hueco
   // se hace un solo ejercicio por día y cambiar quita las series que había (al guardar).
   const [aCambiar, setACambiar] = useState<{ bloque: Bloque; ejercicio: Ejercicio } | null>(null)
@@ -491,6 +500,7 @@ export function Dia() {
     setFalloFecha(null)
     setFalloGuardar(null)
     setAbierta(null)
+    setQuitada(null)
     setEditando(true)
   }
 
@@ -571,6 +581,20 @@ export function Dia() {
     else recargar()
   }
 
+  /**
+   * La ✕ de una serie: sale del borrador sin preguntar, como en la sesión. Aquí no se borra
+   * nada hasta *Guardar*, así que *Deshacer* solo la devuelve a la lista.
+   */
+  function quitarSerie(serie: Serie, numero: number) {
+    setQuitada({
+      serie,
+      numero,
+      indice: seriesNuevas.findIndex((otra) => otra.id === serie.id),
+      clave: Date.now(),
+    })
+    setSeriesNuevas((previas) => previas.filter((otra) => otra.id !== serie.id))
+  }
+
   function cambiarSerie(serie: Serie, datos: DatosDeSerie) {
     setSeriesNuevas((previas) =>
       previas.map((otra) =>
@@ -633,7 +657,7 @@ export function Dia() {
   }
 
   return (
-    <div className="dia">
+    <div className={editando && quitada ? 'dia con-aviso' : 'dia'}>
       <header className="sesion-cabecera">
         {editando ? (
           // Mientras se edita no se sale de la pantalla: o se guarda o se cancela.
@@ -758,7 +782,7 @@ export function Dia() {
             abierta={abierta}
             alAbrir={setAbierta}
             alCerrar={() => setAbierta(null)}
-            alBorrarSerie={(serie, numero) => setABorrar({ serie, numero })}
+            alBorrarSerie={(serie, numero) => quitarSerie(serie, numero)}
             alElegir={(ejercicio) => elegirEjercicio(bloque, ejercicio)}
             alPedirCambiar={(ejercicio) => setACambiar({ bloque, ejercicio })}
             alCambiarSerie={cambiarSerie}
@@ -823,18 +847,21 @@ export function Dia() {
         </div>
       )}
 
-      {aBorrar && (
-        <Dialogo
-          titulo={`¿Borrar la serie ${aBorrar.numero}?`}
-          cuerpo={carga(aBorrar.serie)}
-          confirmar="Borrar"
-          peligro
-          alConfirmar={async () => {
-            setSeriesNuevas((previas) => previas.filter((otra) => otra.id !== aBorrar.serie.id))
-            setABorrar(null)
-          }}
-          alCancelar={() => setABorrar(null)}
-        />
+      {/* Fijo encima de las pestañas, como en la sesión. Solo mientras se edita: al guardar
+          o cancelar ya no hay nada que deshacer. */}
+      {editando && quitada && (
+        <div className="pie-fijo">
+          <AvisoDeshacer
+            titulo={tituloDeSerieBorrada(quitada.numero)}
+            detalle={carga(quitada.serie)}
+            clave={quitada.clave}
+            alDeshacer={() => {
+              setSeriesNuevas((previas) => devolverSerie(previas, quitada.serie, quitada.indice))
+              setQuitada(null)
+            }}
+            alAcabar={() => setQuitada(null)}
+          />
+        </div>
       )}
 
       {aCambiar && (

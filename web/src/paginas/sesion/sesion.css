@@ -596,19 +596,24 @@
 }
 
 /* --- El temporizador de descanso ----------------------------------------
-   Fijo encima de las pestañas mientras cuenta; la sesión deja sitio debajo para que no
-   tape el pie. En el PC, abajo del todo y del ancho del contenido. */
+   Fijo encima de las pestañas mientras cuenta, dentro de `.pie-fijo` (index.css), con el
+   aviso de una serie borrada encima si lo hay. La sesión deja sitio debajo para que no tapen
+   el pie. */
 
 .sesion.con-descanso {
   padding-bottom: 72px;
 }
 
+.sesion.con-aviso {
+  padding-bottom: 72px;
+}
+
+.sesion.con-descanso.con-aviso {
+  padding-bottom: 144px;
+}
+
 .barra-descanso {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: calc(var(--alto-pestanas) + env(safe-area-inset-bottom));
-  z-index: 9;
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -681,21 +686,6 @@
 /* Apagado y no escondido: con +15 vuelve a servir (decisión del autor). */
 .barra-descanso-paso:disabled {
   opacity: 0.35;
-}
-
-@media (min-width: 900px) {
-  .barra-descanso {
-    bottom: 0;
-    /* Por dentro del relleno de `.contenido` (1.5rem a cada lado), como las tarjetas. */
-    left: calc(
-      var(--ancho-lateral) + max(0px, (100vw - var(--ancho-lateral) - 720px) / 2) + 1.5rem
-    );
-    right: auto;
-    width: min(672px, calc(100vw - var(--ancho-lateral) - 3rem));
-    border: 1px solid var(--borde);
-    border-bottom: none;
-    border-radius: var(--radio) var(--radio) 0 0;
-  }
 }
 
 /* La hoja del descanso, sobre la de H1b (`hoja-*`, en historial.css). */

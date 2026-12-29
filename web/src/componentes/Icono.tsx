@@ -52,6 +52,15 @@ const TRAZOS = {
   ),
   // El asa para arrastrar y cambiar el orden.
   asa: <path d="M5 9h14M5 15h14" />,
+  // La del aviso de una serie borrada, que se puede deshacer.
+  papelera: (
+    <>
+      <path d="M4 7h16" />
+      <path d="M6 7l1 13h10l1-13" />
+      <path d="M9 7V4h6v3" />
+      <path d="M10 11v6M14 11v6" />
+    </>
+  ),
   // El engranaje de Lucide (licencia ISC), al trazo de los demás.
   ajustes: (
     <>
