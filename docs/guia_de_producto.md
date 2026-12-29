@@ -137,7 +137,7 @@ La biblioteca viene con 153 ejercicios predefinidos en 19 grupos (con Cuerpo com
 | **X2** | Ficha | Descripción, progresión, notas y dónde se usa | X1 |
 | **X3** | Nuevo / editar ejercicio | Nombre, grupo, cómo se apunta y descripción | X1, X2 |
 | **A0** | Al abrir la app | Solo en el móvil: lo que sale en vez de la app si los datos del teléfono no se pueden abrir | Al abrir la app |
-| **A1** | Ajustes | Un menú con seis apartados: unidades, botones del peso y del tiempo, peso corporal, objetivo de cada tipo, lo que pasa durante la sesión (pantalla encendida, vibrar al guardar una serie y temporizador de descanso), 1RM, tema, colores de los días y tus datos (exportar, importar, borrar) | E1 (engranaje) |
+| **A1** | Ajustes | Un menú con seis apartados: unidades, botones del peso y del tiempo, peso corporal, objetivo de cada tipo, lo que pasa durante la sesión (pantalla encendida, vibrar al guardar una serie, aviso de la sesión en curso y temporizador de descanso), 1RM, tema, colores de los días y tus datos (exportar, importar, borrar) | E1 (engranaje) |
 
 **Cómo se cuentan.** Un código es una pantalla que hay que programar; los bocetos que comparten código son la misma pantalla en otro estado (H2 y H2 editando, P4 nuevo, existente y oculto). El corte está entre **leer y escribir**: la ficha de un ejercicio (X2) y su formulario (X3) son pantallas distintas, y por lo mismo lo son la semana de un programa (P2) y el formulario de uno nuevo (P5). En cambio, **crear y editar con el mismo formulario no se separan**: X3 sirve para los dos, y P4 también, porque un ejercicio de una rutina no tiene versión de solo leer. Son un componente con un id opcional sirviendo a dos rutas.
 
@@ -212,6 +212,8 @@ Comportamiento:
 **La pantalla encendida** (si está activada en Ajustes, en *Durante la sesión*): mientras la sesión de hoy está abierta, la pantalla no se apaga sola. En un día pasado no.
 
 **Vibrar al guardar una serie** (solo en el móvil, si está activado en Ajustes, en *Durante la sesión*): al pulsar *Guardar serie*, el teléfono da un golpecito corto cuando la serie ya está guardada. Corregir una serie no vibra.
+
+**Aviso de la sesión en curso** (solo en el móvil, si está activado en Ajustes, en *Durante la sesión*): mientras dura la sesión de hoy, en la cortina de avisos del teléfono se queda un aviso fijo con la rutina, las series y los ejercicios hechos, como la cabecera de la sesión (*Push · 12/21 series · 3 de 6 ejercicios*), y debajo el siguiente ejercicio (*Siguiente: Press militar con mancuernas*), el primero sin terminar. Tocarlo abre la sesión desde cualquier sitio, también con la app cerrada. Se pone al día al guardar o borrar una serie, sin sonar ni vibrar, y se quita al terminar, cancelar o borrar la sesión, al importar o borrar los datos y a medianoche. Se puede quitar deslizándolo, y vuelve al volver a la sesión.
 
 **El temporizador de descanso** (si está activado en Ajustes; desactivado, que es como viene, E2 no cambia en nada):
 
@@ -412,7 +414,8 @@ Se llega con el engranaje de arriba a la derecha de *Hoy*. Es un **menú de seis
 
 - **Mantener la pantalla encendida**: apagado por defecto, porque gasta batería. Encendido, mientras estás en la sesión de hoy la pantalla no se apaga sola, para no desbloquear el teléfono entre serie y serie; al apuntar un día pasado no actúa, y al salir de la sesión la pantalla vuelve a apagarse como siempre. Va arriba porque no se despliega. En la web solo funciona con la página abierta, y si el navegador no sabe hacerlo, no sale.
 - **Vibrar al guardar una serie** (solo en el móvil): apagado por defecto. Encendido, al pulsar *Guardar serie* el teléfono vibra un momento, para saber que se ha guardado sin mirar la pantalla. Corregir una serie no vibra.
-- En el menú, debajo del nombre, lo que está encendido: *Descanso de 3 min, pantalla encendida, vibrar al guardar*, *Pantalla encendida*, *Descanso de 3 min* o *Apagado*.
+- **Aviso de la sesión en curso** (solo en el móvil): apagado por defecto. Encendido, mientras dura la sesión de hoy un aviso fijo en la cortina del teléfono dice cuántas series llevas, y tocarlo vuelve a la sesión. Encenderlo pide el permiso de avisos de Android; sin él no hay dónde enseñarlo, así que la app solo ofrece abrir los ajustes del teléfono (después hay que volver y encenderlo otra vez) o cancelar. Si el permiso se quita más tarde desde Android, se apaga solo.
+- En el menú, debajo del nombre, lo que está encendido: *Descanso de 3 min, pantalla encendida, vibrar al guardar, aviso de la sesión*, *Pantalla encendida*, *Descanso de 3 min* o *Apagado*.
 - **Temporizador de descanso**: apagado por defecto, y entonces la pantalla es solo este interruptor. Encendido: la **duración** de cada descanso (de 15 segundos a 30 minutos; por defecto, 3 minutos), **vibrar** y **sonar** al acabar (los dos encendidos por defecto; en la web, vibrar solo sale si el navegador sabe hacerlo) y, en el móvil, **avisar con la pantalla apagada**. En el móvil, encenderlo pide el permiso de avisos de Android; si no se da, la app pregunta si usarlo sin ese aviso (*Usar sin aviso*), ofrece abrir los ajustes del teléfono para darlo (después hay que volver y encenderlo otra vez), o se cancela. Si el permiso se quita más tarde desde Android, se apaga solo el aviso.
 
 **1RM estimado**
