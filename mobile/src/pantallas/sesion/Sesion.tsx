@@ -11,7 +11,7 @@
  */
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
-import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native'
+import { BackHandler, Pressable, StyleSheet, Text, Vibration, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { Boton } from '../../componentes/Boton'
@@ -56,6 +56,10 @@ function aEntrenar() {
 function alMes(fecha: string) {
   router.navigate({ pathname: '/historial', params: { mes: fecha.slice(0, 7) } })
 }
+
+// Lo que vibra al guardar una serie, en milisegundos: un golpecito que se nota en la mano o en
+// el bolsillo, sin confundirse con el aviso del descanso, que es más largo.
+const VIBRACION_AL_GUARDAR = 60
 
 /**
  * Salir de la sesión de un día pasado sin ninguna serie ni nota: no se hizo nada, así que no
@@ -264,6 +268,8 @@ export function Sesion() {
     // El día se mira ahora y no al pintar: puede haber pasado la medianoche.
     const sigueSiendoHoy = activa.en_curso && activa.fecha === hoy()
     if (!serieId && sigueSiendoHoy && ajustes().descanso.activo) arrancarDescanso(activa.id)
+    // Después de guardarla y no al pulsar: vibra solo si de verdad se ha guardado.
+    if (!serieId && ajustes().vibrarAlGuardar) Vibration.vibrate(VIBRACION_AL_GUARDAR)
     // Sobre el estado más reciente y no sobre `activa`: quien llama viene de un await.
     setSesion(
       (previa) =>

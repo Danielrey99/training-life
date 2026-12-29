@@ -47,6 +47,8 @@ export type Ajustes = {
   descanso: AjustesDelDescanso
   // Que la pantalla no se apague sola mientras se está en la sesión de hoy.
   pantallaEncendida: boolean
+  // Un golpecito de vibración al guardar una serie nueva en la sesión.
+  vibrarAlGuardar: boolean
 }
 
 export const POR_DEFECTO: Ajustes = {
@@ -69,6 +71,8 @@ export const POR_DEFECTO: Ajustes = {
   descanso: { activo: false, duracion: 180, vibrar: true, sonar: true, aviso: true },
   // Apagada hasta que se active en Ajustes: gasta batería.
   pantallaEncendida: false,
+  // Apagada hasta que se active en Ajustes (decisión del autor).
+  vibrarAlGuardar: false,
 }
 
 const CLAVE = 'training-life.ajustes'

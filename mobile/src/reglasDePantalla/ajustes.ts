@@ -71,6 +71,8 @@ function resumenDeLaSesion(ajustes: Ajustes) {
     partes.push(`Descanso de ${duracionLegible(ajustes.descanso.duracion)}`)
   if (ajustes.pantallaEncendida)
     partes.push(partes.length ? 'pantalla encendida' : 'Pantalla encendida')
+  if (ajustes.vibrarAlGuardar)
+    partes.push(partes.length ? 'vibrar al guardar' : 'Vibrar al guardar')
   return partes.length ? partes.join(', ') : 'Apagado'
 }
 

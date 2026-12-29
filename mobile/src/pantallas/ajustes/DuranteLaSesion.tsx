@@ -1,7 +1,8 @@
 /**
- * Ajustes, «Durante la sesión»: la pantalla encendida y el temporizador de descanso. Puerto
- * de `web/src/paginas/ajustes/DuranteLaSesion.tsx`, con el aviso con la pantalla apagada y
- * el permiso de Android. La pantalla va arriba porque no se despliega. Con el temporizador
+ * Ajustes, «Durante la sesión»: la pantalla encendida, vibrar al guardar una serie y el
+ * temporizador de descanso. Puerto de `web/src/paginas/ajustes/DuranteLaSesion.tsx`, con el
+ * aviso con la pantalla apagada y el permiso de Android; vibrar al guardar solo está aquí. Los
+ * dos primeros van arriba porque no se despliegan. Con el temporizador
  * apagado (lo de por defecto), solo su interruptor: no aparece en ningún otro sitio
  * (decisión del autor).
  */
@@ -25,6 +26,9 @@ import { PantallaDeAjustes, Parrafo, Tarjeta } from './piezas'
 
 const AYUDA_PANTALLA =
   'Mientras estás en la sesión de hoy, la pantalla no se apaga sola. Gasta algo más de batería.'
+
+const AYUDA_VIBRAR =
+  'Al pulsar «Guardar serie», el teléfono vibra un momento. Así sabes que se ha guardado sin mirar la pantalla.'
 
 const AYUDA =
   'Cada vez que guardas una serie de la sesión de hoy, empieza tu tiempo de descanso y te avisa cuando se acaba.'
@@ -62,7 +66,7 @@ function Duracion({ ajustes }: { ajustes: Ajustes }) {
 export function DuranteLaSesion() {
   const ajustes = useAjustes()
   const { activo, vibrar, sonar, aviso } = ajustes.descanso
-  const { pantallaEncendida } = ajustes
+  const { pantallaEncendida, vibrarAlGuardar } = ajustes
   // Qué se estaba encendiendo cuando Android negó el permiso: todo el temporizador o solo el aviso.
   const [sinPermiso, setSinPermiso] = useState<'temporizador' | 'aviso' | null>(null)
 
@@ -142,6 +146,12 @@ export function DuranteLaSesion() {
         ayuda={AYUDA_PANTALLA}
         encendido={pantallaEncendida}
         alCambiar={() => cambiarAjustes({ pantallaEncendida: !pantallaEncendida })}
+      />
+      <Interruptor
+        titulo="Vibrar al guardar una serie"
+        ayuda={AYUDA_VIBRAR}
+        encendido={vibrarAlGuardar}
+        alCambiar={() => cambiarAjustes({ vibrarAlGuardar: !vibrarAlGuardar })}
       />
       <Interruptor
         titulo="Temporizador de descanso"

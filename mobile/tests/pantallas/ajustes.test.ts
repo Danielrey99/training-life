@@ -202,6 +202,20 @@ describe('resumenDeAjustes', () => {
     )
   })
 
+  test('solo_con_vibrar_al_guardar_la_sesion_lo_dice_con_mayuscula', () => {
+    expect(resumenDeAjustes({ ...POR_DEFECTO, vibrarAlGuardar: true }).sesion).toBe(
+      'Vibrar al guardar',
+    )
+  })
+
+  test('con_temporizador_pantalla_encendida_y_vibrar_al_guardar_la_sesion_dice_las_tres_cosas', () => {
+    const descanso = { ...POR_DEFECTO.descanso, activo: true, duracion: 180 }
+    const todo = { ...POR_DEFECTO, descanso, pantallaEncendida: true, vibrarAlGuardar: true }
+    expect(resumenDeAjustes(todo).sesion).toBe(
+      'Descanso de 3 min, pantalla encendida, vibrar al guardar',
+    )
+  })
+
   test('sin_temporizador_ni_pantalla_encendida_dice_apagado_aunque_tenga_duracion', () => {
     const descanso = { ...POR_DEFECTO.descanso, activo: false, duracion: 90 }
     expect(resumenDeAjustes({ ...POR_DEFECTO, descanso, pantallaEncendida: false }).sesion).toBe(
